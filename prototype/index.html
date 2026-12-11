@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>photo-recall · 原型</title>
+<link rel="stylesheet" href="style.css" />
+<link rel="stylesheet" href="extra.css" />
+</head>
+<body>
+<div class="stage">
+  <div class="phone">
+    <!-- 状态栏（原型示意，真机由系统绘制） -->
+    <div class="statusbar"><span>9:41</span><span class="sb-right">●●● ⌁ ▮</span></div>
+
+    <div class="screens">
+      <!-- ================= P1 那年今日 ================= -->
+      <section class="screen active" id="scr-memory">
+        <header class="head">
+          <div class="head-date">10月12日 · 周日</div>
+          <h1 class="hero">3 年前的今天</h1>
+        </header>
+
+        <!-- 空态：这天没有照片时不做弹窗，直接顺延到最近有照片的一天 -->
+        <div class="empty">
+          <div class="empty-title">这天没留下照片</div>
+          <div class="empty-sub">把最近有照片的一天拿来了 · 2021年10月9日</div>
+        </div>
+
+        <div class="rail" id="rail">
+          <article class="card" data-idx="0">
+            <div class="card-img loading" data-src="https://picsum.photos/seed/pr-a1/900/1200">
+              <span class="year-tag">2022</span>
+            </div>
+            <div class="card-meta"><span>10月12日 · 深圳 · 蛇口</span></div>
+          </article>
+          <article class="card" data-idx="1">
+            <div class="card-img loading" data-src="https://picsum.photos/seed/pr-b2/900/1200">
+              <span class="year-tag">2022</span>
+            </div>
+            <div class="card-meta"><span>10月12日 · 深圳 · 海边</span></div>
+          </article>
+          <article class="card" data-idx="2">
+            <div class="card-img loading" data-src="https://picsum.photos/seed/pr-c3/900/1200">
+              <span class="year-tag">2019</span>
+            </div>
+            <div class="card-meta"><span>10月12日 · 广州 · 天河</span></div>
+          </article>
+        </div>
+        <div class="dots" id="dots"><i class="on"></i><i></i><i></i></div>
+
+        <div class="place">那年今天你在 <b>深圳 · 蛇口</b></div>
+        <div class="hint">横滑翻相册 · 下拉换一组</div>
+
+        <div class="more">
+          <div class="more-head">同一天 · 还有 5 张</div>
+          <div class="more-row">
+            <div class="m loading" data-src="https://picsum.photos/seed/m1/300/400"></div>
+            <div class="m loading" data-src="https://picsum.photos/seed/m2/300/400"></div>
+            <div class="m loading" data-src="https://picsum.photos/seed/m3/300/400"></div>
+            <div class="m loading" data-src="https://picsum.photos/seed/m4/300/400"></div>
+            <div class="m loading" data-src="https://picsum.photos/seed/m5/300/400"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= P2 时间线 ================= -->
+      <section class="screen" id="scr-timeline">
+        <header class="head head-tight">
+          <div class="tl-head-row">
+            <div>
+              <h1 class="tl-title">你的过去</h1>
+              <div class="head-date">1,284 张 · 2018 至今</div>
+            </div>
+            <button class="mini-btn" id="btnImport">导入照片</button>
+          </div>
+        </header>
+
+        <div class="tl-scroll" id="tlScroll">
+          <div class="tl-year">2024</div>
+          <div class="grid">
+            <div class="g loading tall" data-src="https://picsum.photos/seed/t1/600/900"></div>
+            <div class="g loading" data-src="https://picsum.photos/seed/t2/600/600"></div>
+            <div class="g loading" data-src="https://picsum.photos/seed/t3/600/600"></div>
+            <div class="g loading wide" data-src="https://picsum.photos/seed/t4/900/600"></div>
+            <div class="g loading" data-src="https://picsum.photos/seed/t5/600/600"></div>
+            <div class="g loading tall" data-src="https://picsum.photos/seed/t6/600/900"></div>
+            <div class="g loading" data-src="https://picsum.photos/seed/t16/600/600"></div>
+          </div>
+          <div class="tl-year sticky">2022</div>
+          <div class="grid">
+            <div class="g loading" data-src="https://picsum.photos/seed/t7/600/600"></div>
+            <div class="g loading wide" data-src="https://picsum.photos/seed/t8/900/600"></div>
+            <div class="g loading tall" data-src="https://picsum.photos/seed/t9/600/900"></div>
+            <div class="g loading" data-src="https://picsum.photos/seed/t10/600/600"></div>
+            <div class="g loading" data-src="https://picsum.photos/seed/t11/600/600"></div>
+            <div class="g loading" data-src="https://picsum.photos/seed/t12/600/600"></div>
+            <div class="g loading" data-src="https://picsum.photos/seed/t17/600/600"></div>
+          </div>
+          <div class="tl-year">2019</div>
+          <div class="grid">
+            <div class="g loading wide" data-src="https://picsum.photos/seed/t13/900/600"></div>
+            <div class="g loading" data-src="https://picsum.photos/seed/t14/600/600"></div>
+            <div class="g loading tall" data-src="https://picsum.photos/seed/t15/600/900"></div>
+          </div>
+          <div class="tl-end">再往前就没有了</div>
+        </div>
+      </section>
+    </div>
+
+    <!-- 底部导航 -->
+    <nav class="tabbar">
+      <button class="tab active" data-tab="memory">
+        <svg viewBox="0 0 24 24"><path d="M4 6h16v12H4z"/><path d="M8 6l1.5-2h5L16 6"/><circle cx="12" cy="12" r="3.2"/></svg>
+        <span>回忆</span>
+      </button>
+      <button class="tab" data-tab="timeline">
+        <svg viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h10"/></svg>
+        <span>时间线</span>
+      </button>
+    </nav>
+
+    <!-- 颗粒层 -->
+    <div class="grain"></div>
+
+    <!-- ================= P3 大图查看 ================= -->
+    <div class="viewer" id="viewer">
+      <div class="viewer-img loading" id="viewerImg"></div>
+      <div class="viewer-foot">
+        <div class="viewer-year">2022年10月12日</div>
+        <p class="viewer-line">那天风很大，你在这儿站了很久。</p>
+        <div class="viewer-meta">深圳 · 蛇口 · 1/3</div>
+      </div>
+      <button class="viewer-close" id="viewerClose">×</button>
+    </div>
+
+    <!-- ================= P4 导入进度 ================= -->
+    <div class="import" id="importSheet">
+      <div class="import-head">
+        <div>
+          <div class="import-title" id="impTitle">正在扫描相册</div>
+          <div class="import-sub" id="impSub">这一步只读本地，不上传任何图片</div>
+        </div>
+        <button class="import-close" id="impClose">×</button>
+      </div>
+
+      <div class="ring-wrap">
+        <div class="ring" id="ring"><span class="ring-txt" id="ringPct">0%</span></div>
+      </div>
+
+      <div class="imp-stat" id="impStat">已扫描 0 张 · 去重后 0 张</div>
+
+      <ol class="steps" id="steps">
+        <li class="on">扫描</li>
+        <li>去重</li>
+        <li>上传</li>
+        <li>完成</li>
+      </ol>
+
+      <div class="imp-kpi">
+        <div><span>本次上传</span><b>165 MB</b></div>
+        <div><span>传原图要</span><b>4.2 GB</b></div>
+        <div><span>省下</span><b class="hl">96%</b></div>
+      </div>
+
+      <div class="imp-note" id="impNote">屏幕可以关掉，导入会在后台继续 —— 但别关掉 App</div>
+      <button class="primary-btn" id="impAction">放到后台继续</button>
+    </div>
+  </div>
+  <div class="stage-note">
+    <b>photo-recall 交互原型</b>
+    <span>点底部 tab 切页 · 点照片看大图 · 横滑回忆卡片</span>
+  </div>
+</div>
+<script src="app.js"></script>
+<script src="extra.js"></script>
+</body>
+</html>

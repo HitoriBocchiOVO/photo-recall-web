@@ -1,0 +1,49 @@
+{
+  "pages": [
+    {
+      "path": "pages/home/index",
+      "style": {
+        "navigationStyle": "custom",
+        "backgroundColor": "#0B0B0F",
+        "backgroundColorContent": "#0B0B0F"
+      }
+    },
+    {
+      "path": "pages/timeline/index",
+      "style": {
+        "navigationStyle": "custom",
+        "backgroundColor": "#0B0B0F"
+      }
+    },
+    {
+      "path": "pages/mine/index",
+      "style": {
+        "navigationStyle": "custom",
+        "backgroundColor": "#0B0B0F"
+      }
+    },
+    {
+      "path": "pages/memory/index",
+      "style": {
+        "navigationStyle": "custom",
+        "backgroundColor": "#0B0B0F"
+      }
+    },
+    {
+      "path": "pages/import/index",
+      "style": {
+        "navigationStyle": "custom",
+        "backgroundColor": "#0B0B0F"
+      }
+    }
+  ],
+  "globalStyle": {
+    "navigationStyle": "custom",
+    "backgroundColor": "#0B0B0F",
+    "backgroundColorTop": "#0B0B0F",
+    "backgroundColorBottom": "#0B0B0F",
+    "backgroundTextStyle": "dark",
+    "navigationBarTextStyle": "white",
+    "navigationBarTitleText": "photo-recall"
+  }
+}

@@ -1,0 +1,3 @@
+/* 动效 tokens 与 mixin 已合并到 src/uni.scss。
+   原因：uni-app 只把 uni.scss 注入每个 SFC 的 scss，二级 @import 在页面里解析不到
+   （报 Undefined mixin）。这个文件保留为空壳，防止旧引用报错；不要在这里重新定义。 */

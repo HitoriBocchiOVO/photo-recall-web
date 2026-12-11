@@ -1,0 +1,121 @@
+/* ============================================================================
+   photo-recall 设计 token（uni.scss 会被自动注入每个组件的 scss）
+   规范来源：~/hermes-output/2026-12-10-照片时间胶囊/06-DESIGN-视觉与交互规范.md
+   ========================================================================== */
+
+/* 底色与色调 */
+$pr-bg:        #0B0B0F;
+$pr-card:      #15161C;
+$pr-line:      #22232B;
+$pr-text:      #F2F0EB;
+$pr-text-dim:  #8A8A93;
+$pr-film:      #E8B96B;   /* 胶片黄：只给情绪信息（年份） */
+$pr-action:    #FF7A45;   /* 暖橙：唯一主动作 */
+
+/* 圆角 / 间距 */
+$pr-r-lg: 20px;
+$pr-r-md: 16px;
+$pr-r-sm: 14px;
+$pr-gap-page: 20px;
+
+/* uni-app 默认变量（保留，避免内置组件样式错乱） */
+$uni-color-primary: #FF7A45;
+$uni-bg-color: #0B0B0F;
+$uni-text-color: #F2F0EB;
+
+/* ==========================================================================
+   动效基座（tokens 与 mixin）—— 直接内联在本文件，不走二级 @import：
+   uni-app 只把 uni.scss 的内容注入每个 SFC，二级 @import 在页面里解析不到，
+   会报 Undefined mixin（实测）。改这里就等于改全站动效。
+   ========================================================================== */
+
+/* ============================================================================
+   动效基座（A1）
+   规则只有三条，但必须全站统一 —— 三种时长混用，用户说不出哪不对，只觉得"糙"：
+     ① 只有三档时长：快 120 / 常规 240 / 慢 400
+     ② 进场只用 ease-out，弹性只用 ease-spring（仅 tab 图标、指示点这类小元素）
+     ③ 只动 transform 与 opacity，不动 width/height/top/left（低端安卓会掉帧）
+
+   本文件由 src/uni.scss @import 进来，因此每个 SFC 的 <style lang="scss"> 里可直接
+   @include press / @include fade-up(2) 使用，无需各自 import。
+   ========================================================================== */
+
+$t-fast: 120ms;
+$t-base: 240ms;
+$t-slow: 400ms;
+
+$ease-out: cubic-bezier(0.22, 0.61, 0.36, 1);
+$ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+/* 按压缩放：所有可点元素统一手感 */
+@mixin press($scale: 0.98) {
+  transition: transform $t-fast $ease-out;
+  &:active {
+    transform: scale($scale);
+  }
+}
+
+/* 进场：上移 12px + 淡入；$i 为序号，用于兄弟元素依次出现（每档 60ms） */
+@mixin fade-up($i: 0) {
+  animation: pr-fade-up $t-base $ease-out both;
+  animation-delay: $i * 60ms;
+}
+
+@keyframes pr-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* 页面切换：内容区淡入（tab 之间用） */
+@mixin page-in {
+  animation: pr-page-in $t-base $ease-out both;
+}
+
+@keyframes pr-page-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* 弹性点一下：tab 图标点中时的"回弹" */
+@mixin pop {
+  animation: pr-pop 250ms $ease-spring both;
+}
+
+@keyframes pr-pop {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.12);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+/* 骨架块呼吸：加载态用，比转圈更"贵" */
+@mixin skeleton {
+  background: linear-gradient(150deg, #17181f 0%, #1e1f27 50%, #17181f 100%);
+  background-size: 200% 100%;
+  animation: pr-shimmer 1.4s linear infinite;
+}
+
+@keyframes pr-shimmer {
+  0% {
+    background-position: 120% 0;
+  }
+  100% {
+    background-position: -40% 0;
+  }
+}
+

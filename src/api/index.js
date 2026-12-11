@@ -1,0 +1,164 @@
+import { BASE_URL } from '@/config'
+
+/**
+ * 接口层：统一信封解析 + 设备令牌。
+ *
+ * 后端约定：HTTP 恒 200，成败只看 code（见 03-API §7）。
+ */
+
+const TOKEN_KEY = 'pr_token'
+const DEVICE_KEY = 'pr_device'
+
+export function getToken() {
+  return uni.getStorageSync(TOKEN_KEY) || ''
+}
+
+function setToken(t) {
+  uni.setStorageSync(TOKEN_KEY, t)
+}
+
+function deviceId() {
+  let id = uni.getStorageSync(DEVICE_KEY)
+  if (!id) {
+    id = 'dev-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8)
+    uni.setStorageSync(DEVICE_KEY, id)
+  }
+  return id
+}
+
+/** 通用请求；code!==0 一律 reject，调用方只处理业务成功路径。 */
+export function request(path, { method = 'GET', data = null } = {}) {
+  return new Promise((resolve, reject) => {
+    const token = getToken()
+    uni.request({
+      url: BASE_URL + path,
+      method,
+      data,
+      header: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: 'Bearer ' + token } : {})
+      },
+      success(res) {
+        const body = res.data || {}
+        if (body.code === 0) {
+          resolve(body.data)
+        } else {
+          reject(new Error(body.msg || '错误码 ' + body.code))
+        }
+      },
+      fail(err) {
+        reject(new Error('网络异常：' + (err.errMsg || '无法连接后端')))
+      }
+    })
+  })
+}
+
+/** 设备注册（幂等）：同一 deviceId 永远拿到同一 userId。 */
+let registering = null
+export function ensureDevice() {
+  const token = getToken()
+  if (token) return Promise.resolve(token)
+  if (registering) return registering
+  registering = request('/api/device/register', {
+    method: 'POST',
+    data: { deviceId: deviceId() }
+  })
+    .then((data) => {
+      setToken(data.token)
+      return data.token
+    })
+    .finally(() => {
+      registering = null
+    })
+  return registering
+}
+
+/** 带令牌的请求（自动补注册）。 */
+export async function authed(path, opts) {
+  await ensureDevice()
+  return request(path, opts)
+}
+
+/** 单张缩略图直传（multipart）。 */
+export function uploadOne({ filePath, fileHash, pHash, shotDay, width, height, city, devModel }) {
+  return new Promise((resolve, reject) => {
+    uni.uploadFile({
+      url: BASE_URL + '/api/upload/one',
+      filePath,
+      name: 'file',
+      formData: {
+        fileHash,
+        pHash,
+        shotDay,
+        width: width || 0,
+        height: height || 0,
+        city: city || '',
+        devModel: devModel || ''
+      },
+      header: { Authorization: 'Bearer ' + getToken() },
+      success(res) {
+        let body = {}
+        try {
+          body = JSON.parse(res.data)
+        } catch (e) {
+          reject(new Error('上传返回不是 JSON'))
+          return
+        }
+        if (body.code === 0) resolve(body.data)
+        else reject(new Error(body.msg || '上传失败'))
+      },
+      fail(err) {
+        reject(new Error('上传失败：' + (err.errMsg || '')))
+      }
+    })
+  })
+}
+
+/** 缩略图地址：<image src> 带不了请求头，所以令牌走 ?t=。 */
+export function thumbUrl(photoId) {
+  return `${BASE_URL}/api/photo/${photoId}/thumb?t=${encodeURIComponent(getToken())}`
+}
+
+/* ---------------- 具体接口 ---------------- */
+
+export const api = {
+  importCheck: (items) => authed('/api/import/check', { method: 'POST', data: { items } }),
+  timeline: (cursor, size = 30) =>
+    authed(`/api/timeline?size=${size}` + (cursor ? `&cursor=${encodeURIComponent(cursor)}` : '')),
+  years: () => authed('/api/timeline/years'),
+  memoryToday: () => authed('/api/memory/today'),
+  /** 删除一张照片（后端物理删 + 清哈希桶，删完不可恢复）。 */
+  deletePhoto: (id) => authed(`/api/photo/${id}`, { method: 'DELETE' })
+}
+
+/**
+ * 删除确认 + 执行。三个页面共用，避免三处各写一套 showModal 文案。
+ * @param {number} id 照片 id
+ * @returns {Promise<boolean>} true=已删除（调用方自行刷新列表）
+ */
+export function confirmDeletePhoto(id) {
+  return new Promise((resolve) => {
+    uni.showModal({
+      title: '删除这张照片？',
+      content: '删除后无法恢复，也不会再出现在时间线里。',
+      confirmText: '删除',
+      confirmColor: '#FF7A45',
+      cancelText: '取消',
+      success: async (r) => {
+        if (!r.confirm) {
+          resolve(false)
+          return
+        }
+        try {
+          await api.deletePhoto(id)
+          uni.showToast({ title: '已删除', icon: 'none' })
+          resolve(true)
+        } catch (e) {
+          uni.showToast({ title: e.message || '删除失败', icon: 'none' })
+          resolve(false)
+        }
+      },
+      fail: () => resolve(false)
+    })
+  })
+}
