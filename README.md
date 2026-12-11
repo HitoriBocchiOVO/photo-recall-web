@@ -2,6 +2,14 @@
 
 照片时间胶囊客户端。**uni-app (Vue3) + H5 原型两套并存**：
 
+后端在独立仓库 [photo-recall](https://github.com/HitoriBocchiOVO/photo-recall)（SpringBoot 3.3 / JDK 21，默认 `127.0.0.1:8096`），两仓平级放置：
+
+```
+IdeaProjects/
+├─ photo-recall/        ← 后端
+└─ photo-recall-web/    ← 本仓（前端）
+```
+
 | 目录 | 是什么 | 端口 |
 |---|---|---|
 | `prototype/` | 纯静态 H5 原型（视觉与交互定稿用，改一次 10 秒） | 5177 |
