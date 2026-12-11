@@ -40,7 +40,8 @@ npm run build:app     # 出 App 资源，再用 HBuilderX 云打包/本地打包
 | 导入进度 | `src/pages/import/index.vue` | 进度环 + 四步条 + KPI 卡（把"不传原图"讲给用户） |
 
 组件：`src/components/tab-bar.vue`（自定义两格导航，不用原生 tabBar）
-设计 token：`src/uni.scss`（自动注入每个组件）、规范见 `~/hermes-output/2026-12-10-照片时间胶囊/06-DESIGN-视觉与交互规范.md`
+设计 token：`src/uni.scss`（自动注入每个组件，色板/字阶/动效都在里面）
+视觉与交互规范：[docs/design.md](docs/design.md)（色板、动效三档、交互红线、由设计反推的接口约束）
 假数据：`src/mock/memory.js`（接真接口后整文件删除，**不要带进业务代码**）
 
 ## 已验（2026-12-10）
