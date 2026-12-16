@@ -1,30 +1,33 @@
 <template>
   <view class="page">
     <view class="head">
+      <view class="head-rule"></view>
+      <view class="head-top">
+        <text class="legend">{{ total }} 张{{ years.length ? ' · ' + oldestYear + ' 至今' : '' }}</text>
+        <text class="legend">{{ yearNow }}</text>
+      </view>
       <view class="head-row">
-        <view>
-          <text class="title">你的过去</text>
-          <text class="sub">{{ total }} 张{{ years.length ? ' · ' + oldestYear + ' 至今' : '' }}</text>
-        </view>
-        <view class="mini-btn" @tap="goImport">导入照片</view>
+        <text class="title">你的过去</text>
+        <view class="import-btn" @tap="goImport">导入照片</view>
       </view>
     </view>
 
-    <view v-if="loading" class="sk-grid">
+    <view v-if="loading && !groups.length" class="sk-grid">
       <view class="sk sk-cell" v-for="n in 9" :key="'sk' + n"></view>
     </view>
-    <view v-else-if="errorMsg" class="hint-row">
-      {{ errorMsg }} <text class="retry" @tap="reload">重试</text>
+    <view v-else-if="errorMsg" class="err-wrap">
+      <pr-error :msg="errorMsg" @retry="reload" />
     </view>
     <view v-else-if="!groups.length" class="empty">
-      <view class="film">
-        <view class="film-hole"></view>
-        <view class="film-hole"></view>
-        <view class="film-window"><text class="film-x">＋</text></view>
+      <view class="blank-print">
+        <view class="plus plus-h"></view>
+        <view class="plus plus-v"></view>
       </view>
-      <text class="empty-title">这里会是你的过去</text>
-      <text class="empty-sub">导入之后，按年往下翻</text>
-      <view class="empty-btn" @tap="goImport">选照片</view>
+      <view class="empty-body">
+        <text class="empty-title">这里会是你的过去</text>
+        <text class="empty-sub">导入之后，按年往下翻</text>
+        <view class="empty-btn" @tap="goImport">选照片</view>
+      </view>
     </view>
 
     <scroll-view
@@ -34,24 +37,71 @@
       :show-scrollbar="false"
       @scrolltolower="loadMore"
     >
-      <view v-for="(g, gi) in groups" :key="g.year" class="group fade-anim" :style="{ animationDelay: gi * 80 + 'ms' }">
-        <text class="year">{{ g.year }}</text>
-        <view class="grid">
-          <view class="cell" :class="cellSpan(g.items.length, i)" v-for="(item, i) in g.items" :key="item.id">
+      <view v-for="(g, gi) in groups" :key="g.year" class="group settle-anim" :style="{ animationDelay: gi * 60 + 'ms' }">
+        <!-- 年份 = 章节：大号年份 + 口径清楚的卷标（张数 · 距今） -->
+        <view class="chapter">
+          <text class="ch-year" :class="{ unknown: g.year === '未知' }">{{ g.year }}</text>
+          <text class="ch-meta">{{ g.items.length }} 张{{ g.year !== '未知' ? ' · ' + agoOf(g.year) : '' }}</text>
+        </view>
+        <view class="ch-rule"></view>
+
+        <!-- 稀疏年份（1–2 张）：印样铺满整行，不留空列 -->
+        <view class="plates" v-if="g.items.length < 3" :class="g.items.length === 1 ? 'one' : 'two'">
+          <view
+            class="plate"
+            :class="{ fresh: freshIdx.has(item.id) }"
+            :style="freshIdx.has(item.id) ? { animationDelay: freshIdx.get(item.id) * 40 + 'ms' } : null"
+            v-for="item in g.items"
+            :key="item.id"
+            @tap="open(item)"
+          >
+            <view class="plate-win" :id="'pv-' + item.id">
+              <pr-image class="plate-img" :src="item.url" mode="aspectFill" />
+            </view>
+            <view class="plate-cap">
+              <text class="plate-date">{{ humanDay(item.day) }}</text>
+              <text class="plate-city">{{ item.city || '未知地点' }}</text>
+            </view>
+          </view>
+        </view>
+
+        <!-- 密排年份：3 列接触印相，真正铺满 -->
+        <view class="grid" v-else>
+          <view
+            class="cell"
+            :class="[cellSpan(g.items.length, i), { fresh: freshIdx.has(item.id) }]"
+            :style="freshIdx.has(item.id) ? { animationDelay: freshIdx.get(item.id) * 40 + 'ms' } : null"
+            v-for="(item, i) in g.items"
+            :key="item.id"
+            :id="'pv-' + item.id"
+          >
             <pr-image class="cell-img" :src="item.url" mode="aspectFill" @tap="open(item)" />
           </view>
         </view>
       </view>
-      <text class="end">{{ hasMore ? '上滑加载更多' : '再往前就没有了' }}</text>
+      <view class="end">
+        <view class="end-rule"></view>
+        <text class="end-t">{{ hasMore ? '上滑加载更多' : '这已经是最后一张了' }}</text>
+      </view>
     </scroll-view>
 
     <tab-bar current="timeline" />
 
-    <view class="viewer" v-if="viewerOn" @tap="viewerOn = false">
-      <image class="viewer-img" :src="viewerUrl" mode="aspectFit" />
-      <view class="viewer-del" @tap.stop="deleteCurrent">删除这张</view>
-      <view class="viewer-close" @tap.stop="viewerOn = false">×</view>
-    </view>
+    <pr-viewer :show="viewerOn" :src="viewerUrl" :from="viewerFrom" @close="viewerOn = false">
+      <template #foot>
+        <view class="viewer-foot">
+          <view class="vf-rec">
+            <view class="vf-cell">
+              <text class="vf-year">{{ viewerYear }}</text>
+            </view>
+            <view class="vf-cell vf-cell-meta">
+              <text class="vf-meta">{{ viewerMeta }}</text>
+            </view>
+          </view>
+          <text class="viewer-del" @tap.stop="deleteCurrent">删除这张</text>
+        </view>
+      </template>
+    </pr-viewer>
   </view>
 </template>
 
@@ -60,11 +110,18 @@ import { computed, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import TabBar from '@/components/tab-bar.vue'
 import PrImage from '@/components/pr-image.vue'
+import PrViewer from '@/components/pr-viewer.vue'
+import PrError from '@/components/pr-error.vue'
 import { api, thumbUrl, ensureDevice, confirmDeletePhoto } from '@/api'
+import { rectOf } from '@/utils/flip'
 
 /**
  * P2 时间线：按年翻自己的过去，游标分页（不是 offset）。
  * 真实数据来自 /api/timeline，按 shotDay 在客户端分组到年份。
+ *
+ * r2：每一年是一章 —— 大号年份 + 一行口径清楚的卷标（张数 · 距今）；
+ * 只有 1–2 张的年份给大张印样 + 日期标签（把行铺满，不留两列空），
+ * 张数多的年份才用 3 列密排的接触印相。导入照片是本页唯一的洋红动作。
  */
 const loading = ref(true)
 const errorMsg = ref('')
@@ -73,8 +130,38 @@ const years = ref([])
 const total = ref(0)
 const cursor = ref('')
 const hasMore = ref(false)
+/** 新到的一批照片 id → 批内序号：用来做逐张 stagger 入场（E3） */
+const freshIdx = ref(new Map())
+let freshTimer = null
+
+const yearNow = new Date().getFullYear()
+
+function markFresh(list) {
+  const m = new Map()
+  list.forEach((it, i) => m.set(it.id, i))
+  freshIdx.value = m
+  clearTimeout(freshTimer)
+  // 动画放完就清掉，避免之后无关的重渲染又触发一次入场
+  freshTimer = setTimeout(() => {
+    freshIdx.value = new Map()
+  }, 1800)
+}
 
 const oldestYear = computed(() => (years.value.length ? years.value[years.value.length - 1].year : ''))
+
+/** 距今口径：往回几年就写几年（不再用 −1 这种只有作者懂的数） */
+function agoOf(year) {
+  if (year === '未知') return ''
+  const back = yearNow - Number(year)
+  if (back <= 0) return '今年'
+  return `${back} 年前`
+}
+
+function humanDay(day) {
+  if (!day) return ''
+  const [, m, d] = day.split('-')
+  return `${Number(m)}月${Number(d)}日`
+}
 
 const groups = computed(() => {
   const map = new Map()
@@ -86,11 +173,15 @@ const groups = computed(() => {
   return Array.from(map.entries()).map(([year, list]) => ({ year, items: list }))
 })
 
-/** 网格错位：给瀑布感，规则固定（每 7 张一高一宽），避免随机导致重排抖动。 */
+/** 密排年份的错位：给接触印相一点呼吸，规则固定（不随机，避免重排抖动） */
 function cellSpan(len, i) {
   if (i === 0 && len >= 5) return 'tall'
   if (i === 3 && len >= 6) return 'wide'
   return ''
+}
+
+function mapItems(list) {
+  return (list || []).map((it) => ({ id: it.id, day: it.day, city: it.city, url: thumbUrl(it.id) }))
 }
 
 async function reload() {
@@ -103,6 +194,7 @@ async function reload() {
     years.value = yearsResp.years || []
     total.value = yearsResp.total || 0
     items.value = mapItems(page.items)
+    markFresh(items.value)
     cursor.value = page.nextCursor || ''
     hasMore.value = !!page.hasMore
   } catch (e) {
@@ -117,7 +209,9 @@ async function loadMore() {
   loading.value = true
   try {
     const page = await api.timeline(cursor.value, 30)
-    items.value = items.value.concat(mapItems(page.items))
+    const more = mapItems(page.items)
+    items.value = items.value.concat(more)
+    markFresh(more)   // 只让新一批淡入，前面已经看过的保持不动
     cursor.value = page.nextCursor || ''
     hasMore.value = !!page.hasMore
   } catch (e) {
@@ -127,19 +221,21 @@ async function loadMore() {
   }
 }
 
-function mapItems(list) {
-  return (list || []).map((it) => ({ id: it.id, day: it.day, city: it.city, url: thumbUrl(it.id) }))
-}
-
 onShow(reload)
 
 /* ---------------- 大图 ---------------- */
 const viewerOn = ref(false)
 const viewerUrl = ref('')
+const viewerYear = ref('')
+const viewerMeta = ref('')
 const viewerId = ref(0)
-function open(item) {
+const viewerFrom = ref(null)
+async function open(item) {
   viewerId.value = item.id
   viewerUrl.value = item.url
+  viewerYear.value = `${item.day ? item.day.slice(0, 4) : ''}年${humanDay(item.day)}`
+  viewerMeta.value = item.city || '未知地点'
+  viewerFrom.value = await rectOf('#pv-' + item.id)
   viewerOn.value = true
 }
 
@@ -164,161 +260,257 @@ function goImport() {
 
 <style scoped lang="scss">
 .page {
-  min-height: 100vh;
-  background-color: $pr-bg;
+  /* 必须定死高度让 scroll-view 自己滚：min-height 会让内容把容器撑高、scrolltolower 永不触发（E3 实测踩到） */
+  height: 100vh;
+  overflow: hidden;
+  background-color: $field;
   display: flex;
   flex-direction: column;
-  padding-bottom: 72px;
+  padding-bottom: 64px;
   box-sizing: border-box;
 }
 
+/* ---------------- 抬头 ---------------- */
 .head {
-  padding: 56px $pr-gap-page 8px;
+  padding: 30px $gutter 14px;
+}
+.head-rule {
+  height: 1px;
+  background-color: $z4;
+}
+.head-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 8px;
+}
+.legend {
+  @include legend;
+  color: $z7;
 }
 .head-row {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
+  gap: 12px;
+  margin-top: 14px;
 }
 .title {
   display: block;
-  font-size: 24px;
+  font-size: 28px;
+  line-height: 1.1;
   font-weight: 600;
-  letter-spacing: -0.3px;
-  color: $pr-text;
+  letter-spacing: -0.02em;
+  color: $z10;
 }
-.sub {
-  display: block;
-  margin-top: 4px;
-  font-size: 13px;
-  color: $pr-text-dim;
-}
-.mini-btn {
+/* 本页唯一的洋红动作 */
+.import-btn {
   flex: 0 0 auto;
-  margin-top: 4px;
-  padding: 8px 14px;
-  border: 1px solid #2a2b35;
-  border-radius: 14px;
-  font-size: 13px;
-  color: $pr-text;
+  min-height: 44px;
+  padding: 0 18px;
+  display: flex;
+  align-items: center;
+  background-color: $mag;
+  color: $z10;
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  box-shadow: inset 0 0 0 1px rgba(247, 248, 247, 0.14);
+  @include press(0.96);
 }
 
-/* 骨架网格 */
+/* ---------------- 骨架：排线 ---------------- */
 .sk-grid {
   flex: 1;
-  padding: 8px $pr-gap-page;
+  padding: 4px $gutter;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
+  gap: 2px;
   align-content: start;
 }
-.sk { @include skeleton; border-radius: 12px; }
-.sk-cell { aspect-ratio: 1 / 1; }
-
-/* 分组入场（滚动到哪一组，哪一组淡入） */
-.fade-anim { @include fade-up(0); }
-
-.hint-row {
-  padding: 30px $pr-gap-page;
-  font-size: 14px;
-  color: $pr-text-dim;
+.sk {
+  @include hatch-skeleton;
 }
-.retry {
-  margin-left: 8px;
-  color: $pr-film;
+.sk-cell {
+  aspect-ratio: 1 / 1;
 }
 
+/* 年份组：落纸（逐组 60ms） */
+.settle-anim {
+  animation: pr-settle 320ms $ease-settle both;
+}
+/* 新到的一批：逐张落纸（延迟由 inline animation-delay 给） */
+.fresh {
+  animation: pr-settle 320ms $ease-settle both;
+}
+
+.err-wrap {
+  padding: 0 $gutter;
+}
+
+/* ---------------- 空态：空白印相 ---------------- */
 .empty {
-  padding: 52px $pr-gap-page;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
+  padding: 34px $gutter 0;
 }
-.empty-title {
-  margin-top: 24px;
-  font-size: 20px;
-  font-weight: 600;
-  color: $pr-text;
-}
-.empty-sub {
-  margin-top: 8px;
-  font-size: 13px;
-  color: $pr-text-dim;
-}
-.empty-btn {
-  margin-top: 22px;
-  padding: 11px 26px;
-  font-size: 14px;
-  font-weight: 600;
-  color: #160a05;
-  background-color: $pr-action;
-  border-radius: 14px;
-  @include press(0.97);
-}
-
-/* 胶片框（与首页同一套画法） */
-.film {
+.blank-print {
   position: relative;
-  width: 132px;
-  height: 92px;
-  border-radius: 10px;
-  background: linear-gradient(160deg, #1c1d25, #121319);
-  border: 1px solid #2a2b35;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 6px;
-}
-.film-hole {
-  width: 6px;
-  height: 9px;
-  border-radius: 2px;
-  background: #0b0b0f;
-  box-shadow: 0 -30px 0 #0b0b0f, 0 30px 0 #0b0b0f;
-}
-.film-window {
-  position: absolute;
-  left: 26px;
-  right: 26px;
-  top: 18px;
-  bottom: 18px;
-  border-radius: 4px;
-  background: #0b0b0f;
-  border: 1px dashed #33353f;
+  height: 176px;
+  background-color: $z3;
+  border: 1px dashed $z5;
   display: flex;
   align-items: center;
   justify-content: center;
 }
-.film-x {
-  font-size: 18px;
-  color: #3d3f4a;
+.plus {
+  position: absolute;
+  background-color: $z6;
+}
+.plus-h {
+  width: 26px;
+  height: 1px;
+}
+.plus-v {
+  width: 1px;
+  height: 26px;
+}
+.empty-body {
+  padding-top: 16px;
+}
+.empty-title {
+  display: block;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: $z10;
+}
+.empty-sub {
+  display: block;
+  margin-top: 6px;
+  font-size: 13px;
+  color: $text-mid;
+}
+.empty-btn {
+  display: inline-block;
+  margin-top: 18px;
+  padding: 12px 28px;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: $z10;
+  background-color: $mag;
+  @include press(0.97);
 }
 
+/* ---------------- 按年翻：章节 ---------------- */
 .tl {
   flex: 1;
-  padding: 0 $pr-gap-page;
+  min-height: 0;   /* 纵向 flex 子项默认 min-height:auto 会被内容撑开，必须显式归零才能内部滚动 */
+  padding: 0 $gutter;
+  box-sizing: border-box;
 }
-.year {
-  display: block;
-  padding: 20px 0 12px;
-  font-size: 34px;
-  font-weight: 700;
-  letter-spacing: -1px;
-  color: $pr-film;
+.chapter {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 26px;
 }
+.ch-year {
+  @include quantity;
+  font-size: 40px;
+  line-height: 1;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  color: $z10;
+
+  &.unknown {
+    font-size: 26px;
+  }
+}
+.ch-meta {
+  @include quantity;
+  font-size: 12px;
+  line-height: 1;
+  color: $z7;
+  white-space: nowrap;
+}
+.ch-rule {
+  height: 1px;
+  background-color: $z4;
+  margin-top: 10px;
+}
+
+/* 稀疏年份：大张印样（像真印出来的一张纸） */
+.plates {
+  display: grid;
+  gap: 2px;
+  margin-top: 10px;
+}
+.plates.one {
+  grid-template-columns: 1fr;
+}
+.plates.two {
+  grid-template-columns: repeat(2, 1fr);
+}
+.plate {
+  background-color: $paper;
+  padding: 4px 4px 0;
+  @include paper-fiber;
+  @include press(0.995);
+}
+.plate-win {
+  overflow: hidden;
+  background-color: $z3;
+  box-shadow: inset 0 0 0 1px $rule-paper;
+}
+.plates.one .plate-win {
+  height: 232px;
+}
+.plates.two .plate-win {
+  aspect-ratio: 3 / 4;
+}
+.plate-img {
+  width: 100%;
+  height: 100%;
+}
+.plate-cap {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 4px 9px;
+}
+.plate-date {
+  @include quantity;
+  flex: 0 0 auto;
+  font-size: 13px;
+  font-weight: 600;
+  color: $ink;
+}
+.plate-city {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 11.5px;
+  color: $ink-dim;
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 密排年份：3 列接触印相 */
 .grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   grid-auto-flow: dense;
-  gap: 8px;
+  gap: 2px;
+  margin-top: 10px;
 }
 .cell {
   position: relative;
   aspect-ratio: 1 / 1;
-  border-radius: 12px;
   overflow: hidden;
-  background-color: #12131a;
-  border: 1px solid $pr-line;
+  background-color: $z3;
 
   &.tall {
     grid-row: span 2;
@@ -333,50 +525,68 @@ function goImport() {
   width: 100%;
   height: 100%;
 }
+
 .end {
+  padding: 26px 0 16px;
+}
+.end-rule {
+  height: 1px;
+  background-color: $z4;
+}
+.end-t {
   display: block;
-  padding: 26px 0 14px;
+  padding-top: 12px;
   text-align: center;
-  font-size: 12px;
-  color: #4a4a53;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  color: $z7;
 }
 
-.viewer {
-  position: fixed;
-  left: 0;
-  right: 0;
-  top: 0;
-  bottom: 0;
-  z-index: 100;
-  background-color: #000;
+/* ---------------- 大图脚下 ---------------- */
+.viewer-foot {
+  padding: 0 $gutter 28px;
 }
-.viewer-img {
-  width: 100%;
-  height: 100%;
+.vf-rec {
+  display: flex;
+  align-items: stretch;
+  background-color: $paper;
+  @include paper-fiber;
+}
+.vf-cell {
+  padding: 9px 12px;
+}
+.vf-cell-meta {
+  flex: 1 1 auto;
+  border-left: 1px solid $rule-paper;
+}
+.vf-year {
+  @include quantity;
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: $ink;
+}
+.vf-meta {
+  @include quantity;
+  display: block;
+  font-size: 12px;
+  color: $ink-dim;
 }
 .viewer-del {
-  position: absolute;
-  left: 18px;
-  bottom: 34px;
-  z-index: 3;
-  padding: 8px 16px;
+  display: inline-block;
+  margin-top: 12px;
+  padding: 9px 0;
   font-size: 13px;
-  color: #ff8a65;
-  background: rgba(0, 0, 0, 0.5);
-  border: 1px solid rgba(255, 138, 101, 0.5);
-  border-radius: 14px;
+  letter-spacing: 0.02em;
+  color: $sig;
+  border-bottom: 1px solid rgba(255, 107, 94, 0.5);
+  @include press(0.96);
 }
-.viewer-close {
-  position: absolute;
-  top: 52px;
-  right: 18px;
-  width: 34px;
-  height: 34px;
-  line-height: 32px;
-  text-align: center;
-  border-radius: 50%;
-  background-color: rgba(255, 255, 255, 0.1);
-  color: #fff;
-  font-size: 20px;
+
+@include reduce-motion {
+  .settle-anim,
+  .fresh {
+    animation: none;
+  }
 }
 </style>

@@ -1,56 +1,96 @@
 <template>
   <view class="page">
     <view class="head">
-      <view class="back" @tap="goHome">‹ 首页</view>
-      <text class="head-date">{{ todayLabel }}</text>
+      <view class="head-top">
+        <view class="back" @tap="goHome">
+          <view class="chev"></view>
+          <text class="back-t">首页</text>
+        </view>
+        <text class="legend">{{ todayLabel }}</text>
+      </view>
       <text class="hero">{{ heroText }}</text>
-      <text class="empty-sub" v-if="empty">{{ subText }}</text>
+      <text class="sub" v-if="empty && fallbackDay">翻到最近的 {{ humanDay(fallbackDay) }}</text>
     </view>
 
-    <view v-if="loading" class="loading">正在翻你的旧照片…</view>
+    <view v-if="loading" class="sk-wrap">
+      <view class="sk sk-card"></view>
+      <text class="sk-t">正在翻你的旧照片…</text>
+    </view>
 
-    <view v-else-if="errorMsg" class="loading">
-      {{ errorMsg }}
-      <text class="retry" @tap="load">重试</text>
+    <view v-else-if="errorMsg" class="err-wrap">
+      <pr-error :msg="errorMsg" @retry="load" />
     </view>
 
     <template v-else>
-      <scroll-view class="rail" scroll-x :show-scrollbar="false" @scroll="onRailScroll">
-        <view class="rail-inner">
-          <view class="card" v-for="(c, i) in cards" :key="c.id" @tap="openViewer(i)">
-            <view class="card-img">
-              <pr-image class="card-photo" :src="c.url" mode="aspectFill" />
-              <text class="year-tag">{{ yearOf(c.day) }}</text>
+      <template v-if="cards.length">
+        <scroll-view
+          class="rail"
+          scroll-x
+          :show-scrollbar="false"
+          @scroll="onRailScroll"
+        >
+          <view class="rail-inner">
+            <view class="card" v-for="(c, i) in cards" :key="c.id" @tap="openViewer(i)">
+              <view class="card-win" :id="'pv-c' + i">
+                <view class="card-photo-wrap" :style="{ transform: 'translateX(' + parallaxX(i) + 'px)' }">
+                  <pr-image class="card-photo" :src="c.url" mode="aspectFill" />
+                </view>
+                <view class="card-dim" :style="{ opacity: dimOf(i) }"></view>
+              </view>
+              <view class="card-rec">
+                <text class="rec-year">{{ yearOf(c.day) }}</text>
+                <text class="rec-where">{{ humanDay(c.day) }}{{ c.city ? ' · ' + c.city : '' }}</text>
+              </view>
             </view>
-            <text class="card-meta">{{ humanDay(c.day) }}{{ c.city ? ' · ' + c.city : '' }}</text>
+          </view>
+        </scroll-view>
+
+        <!-- 指示点 = 一排底片框，框里是帧号 -->
+        <view class="dots" v-if="cards.length > 1">
+          <view
+            class="fdot"
+            :class="{ on: activeIdx === i }"
+            v-for="(c, i) in cards"
+            :key="'d' + i"
+          >
+            <text class="fdot-n">{{ i + 1 }}</text>
           </view>
         </view>
-      </scroll-view>
 
-      <view class="dots">
-        <view class="dot" :class="{ on: activeIdx === i }" v-for="(c, i) in cards" :key="'d' + i" />
-      </view>
+        <view class="foot">
+          <text class="say">{{ sayLine }}</text>
+          <text class="hint">横着翻 · 点开能看大图</text>
+        </view>
+      </template>
 
-      <view class="place" v-if="cards.length">
-        {{ empty ? '最近有照片的一天是' : '那年今天' }} <text class="place-b">{{ humanDay(cards[0].day) }}</text>
+      <!-- 这天真的什么都没有：给一张空白印相 -->
+      <view class="empty" v-else>
+        <view class="blank-print">
+          <view class="plus plus-h"></view>
+          <view class="plus plus-v"></view>
+        </view>
+        <text class="empty-t">这天没留下照片，也没有更近的一天</text>
+        <view class="empty-btn" @tap="goImport">去导入照片</view>
       </view>
-      <text class="hint">横滑翻相册 · 点开看大图</text>
     </template>
 
     <tab-bar current="home" />
 
-    <view class="viewer" v-if="viewerOn" @tap="closeViewer">
-      <pr-image class="viewer-img" :src="viewerUrl" mode="aspectFit" :lazy="false" />
-      <view class="viewer-foot">
-        <text class="viewer-year">{{ viewerYear }}</text>
-        <text class="viewer-line">那天留下的照片</text>
-        <view class="foot-row">
-          <text class="viewer-meta">{{ viewerMeta }}</text>
-          <text class="viewer-del" @tap.stop="deleteCurrent">删除</text>
+    <pr-viewer :show="viewerOn" :src="viewerUrl" :from="viewerFrom" @close="closeViewer">
+      <template #foot>
+        <view class="viewer-foot">
+          <view class="vf-rec">
+            <view class="vf-cell">
+              <text class="vf-year">{{ viewerYear }}</text>
+            </view>
+            <view class="vf-cell vf-cell-meta">
+              <text class="vf-meta">{{ viewerMeta }}</text>
+            </view>
+          </view>
+          <text class="vf-del" @tap.stop="deleteCurrent">删除这张</text>
         </view>
-      </view>
-      <view class="viewer-close" @tap.stop="closeViewer">×</view>
-    </view>
+      </template>
+    </pr-viewer>
   </view>
 </template>
 
@@ -59,11 +99,17 @@ import { computed, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import TabBar from '@/components/tab-bar.vue'
 import PrImage from '@/components/pr-image.vue'
+import PrViewer from '@/components/pr-viewer.vue'
+import PrError from '@/components/pr-error.vue'
 import { api, thumbUrl, ensureDevice, confirmDeletePhoto } from '@/api'
+import { rectOf } from '@/utils/flip'
 
 /**
  * P1 那年今日：3 秒内给出一张用户自己都忘了的照片。
  * 空态不弹窗：服务端会把"最近有照片的一天"整批给回来，前端只负责换个文案。
+ *
+ * r2：这一页是"灯箱" —— 背景压到 Z0，标题收成两行，横滑的印样卡接近整屏，
+ * 指示点做成一排带帧号的底片框，底部只留一句话。和首页的首屏构图完全不同。
  */
 const loading = ref(true)
 const errorMsg = ref('')
@@ -78,15 +124,9 @@ const todayLabel = `${today.getMonth() + 1}月${today.getDate()}日`
 
 const heroText = computed(() => {
   if (loading.value) return '正在翻…'
-  if (empty.value) return '这天没留下照片'
-  return `${yearsAgo.value} 年前的今天`
+  if (empty.value) return '今天没拍'
+  return yearsAgo.value > 0 ? `${yearsAgo.value} 年前的今天` : '今天'
 })
-
-const subText = computed(() =>
-  empty.value && fallbackDay.value
-    ? `把最近有照片的一天拿来了 · ${fallbackDay.value}`
-    : ''
-)
 
 function yearOf(day) {
   return day ? day.slice(0, 4) : ''
@@ -97,6 +137,17 @@ function humanDay(day) {
   const [, m, d] = day.split('-')
   return `${Number(m)}月${Number(d)}日`
 }
+
+const sayLine = computed(() => {
+  if (!cards.value.length) return ''
+  const first = cards.value[0]
+  const sameDay = cards.value.every((c) => c.day === first.day)
+  if (sameDay) {
+    return `${humanDay(first.day)} 这一天，一共 ${cards.value.length} 张。`
+  }
+  // 往年同月同日可能跨多年：说明是「从最近那年往回翻」
+  return `从 ${humanDay(first.day)} 开始往回翻，一共 ${cards.value.length} 张。`
+})
 
 async function load() {
   loading.value = true
@@ -122,10 +173,36 @@ async function load() {
 
 onShow(load)
 
+/* ---- 横滑：吸附由 CSS scroll-snap 负责；这里只算视差 / 压暗 / 指示点 ---- */
+const sysInfo = uni.getSystemInfoSync()
+const CARD_GAP = 12
+const cardW = sysInfo.windowWidth * 0.88 + CARD_GAP   // 卡片宽 + gap，与 CSS 保持一致
+const scrollLeft = ref(0)
+
 function onRailScroll(e) {
-  const info = uni.getSystemInfoSync()
-  const cardW = info.windowWidth * 0.86 + 12
-  activeIdx.value = Math.max(0, Math.min(cards.value.length - 1, Math.round(e.detail.scrollLeft / cardW)))
+  scrollLeft.value = e.detail.scrollLeft || 0
+  activeIdx.value = Math.max(
+    0,
+    Math.min(cards.value.length - 1, Math.round(scrollLeft.value / cardW))
+  )
+}
+
+/** 当前滑到第几张（可以是小数）：用于视差与压暗的连续计算 */
+function railProgress() {
+  return scrollLeft.value / cardW
+}
+
+/** 3% 视差：偏离中心的卡片把照片往反方向挪一点，最多 3% 卡宽（照片放大 6% 兜边） */
+function parallaxX(i) {
+  const max = cardW * 0.03
+  const off = i - railProgress()
+  return Math.max(-max, Math.min(max, -off * max))
+}
+
+/** 卡边压暗：越靠边越暗，中心卡保持原亮度 */
+function dimOf(i) {
+  const off = Math.abs(i - railProgress())
+  return Math.min(0.55, off * 0.55)
 }
 
 /* ---------------- 大图 ---------------- */
@@ -134,13 +211,15 @@ const viewerUrl = ref('')
 const viewerYear = ref('')
 const viewerMeta = ref('')
 const viewerIdx = ref(-1)
+const viewerFrom = ref(null)
 
-function openViewer(i) {
+async function openViewer(i) {
   viewerIdx.value = i
   const c = cards.value[i]
   viewerUrl.value = c.url
   viewerYear.value = `${yearOf(c.day)}年${humanDay(c.day)}`
-  viewerMeta.value = `${c.city || '未知地点'} · ${i + 1}/${cards.value.length}`
+  viewerMeta.value = c.city || '未知地点'
+  viewerFrom.value = await rectOf('#pv-c' + i)
   viewerOn.value = true
 }
 
@@ -162,209 +241,332 @@ async function deleteCurrent() {
 function goHome() {
   uni.redirectTo({ url: '/pages/home/index' })
 }
+function goImport() {
+  uni.navigateTo({ url: '/pages/import/index' })
+}
 </script>
 
 <style scoped lang="scss">
+/* 灯箱：比首页更黑一档（Z0），照片是最亮的东西 */
 .page {
   min-height: 100vh;
-  background-color: $pr-bg;
+  background-color: $z0;
+  @include safelight(50%, 26%, 62%);
+  background-size: 100% 560px;
+  background-repeat: no-repeat;
   padding-bottom: 96px;
   box-sizing: border-box;
 }
 
+/* ---------------- 抬头（收成两行） ---------------- */
 .head {
-  padding: 56px $pr-gap-page 14px;
+  padding: 30px $gutter 0;
+}
+.head-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.legend {
+  @include legend;
+  color: $z7;
 }
 .back {
-  display: inline-block;
-  margin-bottom: 10px;
-  padding: 5px 12px 5px 8px;
-  font-size: 13px;
-  color: #c9c7c1;
-  border: 1px solid #2a2b35;
-  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 32px;
+  padding: 0 10px 0 8px;
+  box-shadow: inset 0 0 0 1px $z5;
+  @include press(0.95);
 }
-.head-date {
-  display: block;
-  font-size: 13px;
-  color: $pr-text-dim;
-  letter-spacing: 0.5px;
+.chev {
+  width: 7px;
+  height: 7px;
+  border-left: 1.2px solid $z9;
+  border-bottom: 1.2px solid $z9;
+  transform: rotate(45deg);
+}
+.back-t {
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  color: $z9;
 }
 .hero {
   display: block;
-  margin-top: 6px;
-  font-size: 34px;
+  margin-top: 18px;
+  font-size: 26px;
   line-height: 1.15;
   font-weight: 600;
-  letter-spacing: -0.5px;
-  color: $pr-film;
+  letter-spacing: -0.02em;
+  color: $z10;
 }
-.empty-sub {
+.sub {
   display: block;
-  margin-top: 8px;
+  margin-top: 6px;
   font-size: 13px;
-  line-height: 1.6;
-  color: $pr-text-dim;
+  line-height: 1.5;
+  color: $text-mid;
 }
 
-.loading {
-  padding: 40px $pr-gap-page;
-  font-size: 14px;
-  color: $pr-text-dim;
+/* ---------------- 加载：一张还没显影的印样 ---------------- */
+.sk-wrap {
+  padding: 18px $gutter 0;
 }
-.retry {
-  display: inline-block;
-  margin-left: 10px;
-  color: $pr-film;
+.sk {
+  @include hatch-skeleton;
+}
+.sk-card {
+  height: 56vh;
+  min-height: 300px;
+}
+.sk-t {
+  display: block;
+  margin-top: 14px;
+  font-size: 12.5px;
+  color: $text-mid;
+}
+.err-wrap {
+  padding: 0 $gutter;
 }
 
+/* ---------------- 横滑印样（灯箱） ---------------- */
 .rail {
   white-space: nowrap;
-  padding-left: $pr-gap-page;
+  margin-top: 16px;
+  -webkit-overflow-scrolling: touch;
+}
+/* E2 吸附：真正滚动的是 uni-scroll-view 内部那层（overflow-x:auto），
+   scroll-snap-type 必须挂到它身上，挂在 .rail（外层，overflow:visible）不生效（实测过）。
+   r2：缩进放到 .rail-inner，吸附位置靠 scroll-padding-left 对齐，卡片永远离屏幕边 16px */
+.rail :deep(.uni-scroll-view) {
+  scroll-snap-type: x mandatory;
+  scroll-padding-left: 16px;
 }
 .rail-inner {
   display: flex;
+  align-items: flex-start;
   gap: 12px;
-  padding-right: $pr-gap-page;
+  padding: 0 16px;
 }
 .card {
-  width: 86vw;
-  flex: 0 0 86vw;
+  width: 88vw;
+  flex: 0 0 88vw;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+  background-color: $paper;
+  padding: 4px 4px 0;
+  @include paper-fiber;
+  @include settle(0);
+  @include press(0.995);
 }
-.card-img {
+.card-win {
   position: relative;
   width: 100%;
-  height: 62vh;
-  border-radius: $pr-r-lg;
+  height: 56vh;
+  min-height: 300px;
   overflow: hidden;
-  background-color: #12131a;
-  border: 1px solid $pr-line;
+  background-color: $z3;
+  box-shadow: inset 0 0 0 1px $rule-paper;
+}
+/* 比卡宽 6%（左右各 3%）：视差平移时不会露出黑边 */
+.card-photo-wrap {
+  position: absolute;
+  left: -3%;
+  top: 0;
+  width: 106%;
+  height: 100%;
+  will-change: transform;
 }
 .card-photo {
   width: 100%;
   height: 100%;
 }
-.year-tag {
-  position: absolute;
-  left: 14px;
-  top: 14px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 1px;
-  color: #0b0b0f;
-  background-color: $pr-film;
-  padding: 3px 8px;
-  border-radius: 8px;
-}
-.card-meta {
-  display: block;
-  margin-top: 10px;
-  font-size: 13px;
-  color: $pr-text-dim;
-}
-
-.dots {
-  display: flex;
-  gap: 6px;
-  justify-content: center;
-  padding: 14px 0 0;
-}
-.dot {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background-color: #2e2f38;
-  transition: all 0.2s ease;
-  &.on {
-    background-color: $pr-film;
-    width: 16px;
-    border-radius: 3px;
-  }
-}
-
-.place {
-  padding: 18px $pr-gap-page 0;
-  font-size: 15px;
-  color: #c9c7c1;
-}
-.place-b {
-  color: $pr-text;
-  font-weight: 600;
-}
-.hint {
-  display: block;
-  padding: 10px $pr-gap-page 0;
-  font-size: 11px;
-  color: #55555e;
-}
-
-.viewer {
-  position: fixed;
-  left: 0;
-  right: 0;
-  top: 0;
-  bottom: 0;
-  z-index: 100;
-  background-color: #000;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-}
-.viewer-img {
+/* 卡边压暗：非当前卡压一层最深 zone，眼睛自然落在中间那张 */
+.card-dim {
   position: absolute;
   left: 0;
   top: 0;
   width: 100%;
   height: 100%;
+  background-color: $z0;
+  pointer-events: none;
+  transition: opacity 120ms linear;
 }
-.viewer-foot {
-  position: relative;
-  z-index: 2;
-  padding: 90px 24px 40px;
-  background: linear-gradient(180deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0.62) 42%, rgba(0, 0, 0, 0.94) 78%);
+
+/* 记录条：只留年份 + 日期·地点（页码交给下面的底片框） */
+.card-rec {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 10px 6px 11px;
 }
-.viewer-year {
-  display: block;
-  font-size: 12px;
+.rec-year {
+  @include quantity;
+  font-size: 17px;
+  line-height: 1;
   font-weight: 600;
-  letter-spacing: 1px;
-  color: $pr-film;
+  letter-spacing: -0.02em;
+  color: $ink;
 }
-.viewer-line {
-  display: block;
-  margin: 8px 0 10px;
-  font-size: 20px;
-  font-weight: 500;
-  color: $pr-text;
+.rec-where {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.3;
+  color: $ink-dim;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-.foot-row {
+
+/* 指示点 = 底片框（框里是帧号） */
+.dots {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+  padding: 14px 24px 0;
+}
+.fdot {
+  min-width: 18px;
+  height: 21px;
+  padding: 0 3px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
+  box-shadow: inset 0 0 0 1px $z4;
+  background-color: rgba(7, 8, 10, 0.6);
+  transition: background-color 180ms $ease-out, box-shadow 180ms $ease-out;
+
+  &.on {
+    background-color: $mag;
+    box-shadow: inset 0 0 0 1px $mag-hi;
+  }
 }
-.viewer-meta {
-  font-size: 12px;
-  color: #bfbdb8;
+.fdot-n {
+  @include quantity;
+  font-size: 11px;
+  line-height: 1;
+  color: $z7;
+  transition: color 180ms $ease-out;
+
+  .fdot.on & {
+    color: $z10;
+  }
 }
-.viewer-del {
-  font-size: 13px;
-  color: #ff8a65;
-  padding: 6px 12px;
-  border: 1px solid rgba(255, 138, 101, 0.45);
-  border-radius: 12px;
+
+/* 底部一句话 */
+.foot {
+  padding: 18px $gutter 0;
 }
-.viewer-close {
+.say {
+  display: block;
+  font-size: 15px;
+  line-height: 1.5;
+  font-weight: 500;
+  color: $z9;
+}
+.hint {
+  display: block;
+  margin-top: 4px;
+  font-size: 11.5px;
+  letter-spacing: 0.08em;
+  color: $z7;
+}
+
+/* ---------------- 空态 ---------------- */
+.empty {
+  padding: 26px $gutter 0;
+}
+.blank-print {
+  position: relative;
+  height: 200px;
+  background-color: $z3;
+  border: 1px dashed $z5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.plus {
   position: absolute;
-  top: 52px;
-  right: 18px;
-  z-index: 3;
-  width: 34px;
-  height: 34px;
-  line-height: 32px;
-  text-align: center;
-  border-radius: 50%;
-  background-color: rgba(255, 255, 255, 0.1);
-  color: #fff;
-  font-size: 20px;
+  background-color: $z6;
+}
+.plus-h {
+  width: 26px;
+  height: 1px;
+}
+.plus-v {
+  width: 1px;
+  height: 26px;
+}
+.empty-t {
+  display: block;
+  margin-top: 16px;
+  font-size: 15px;
+  line-height: 1.5;
+  color: $z9;
+}
+.empty-btn {
+  display: inline-block;
+  margin-top: 14px;
+  padding: 12px 28px;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: $z10;
+  background-color: $mag;
+  @include press(0.97);
+}
+
+/* ---------------- 大图脚下 ---------------- */
+.viewer-foot {
+  padding: 0 $gutter 28px;
+}
+.vf-rec {
+  display: flex;
+  align-items: stretch;
+  background-color: $paper;
+  @include paper-fiber;
+}
+.vf-cell {
+  padding: 9px 12px;
+}
+.vf-cell-meta {
+  flex: 1 1 auto;
+  border-left: 1px solid $rule-paper;
+}
+.vf-year {
+  @include quantity;
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: $ink;
+}
+.vf-meta {
+  @include quantity;
+  display: block;
+  font-size: 12px;
+  color: $ink-dim;
+}
+.vf-del {
+  display: inline-block;
+  margin-top: 12px;
+  padding: 9px 0;
+  font-size: 13px;
+  letter-spacing: 0.02em;
+  color: $sig;
+  border-bottom: 1px solid rgba(255, 107, 94, 0.5);
+  @include press(0.96);
+}
+
+@include reduce-motion {
+  .card {
+    animation: none;
+  }
+  .card-dim,
+  .card-photo-wrap {
+    transition: none;
+  }
 }
 </style>

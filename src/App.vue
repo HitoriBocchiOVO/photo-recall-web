@@ -8,12 +8,11 @@ export default {
 </script>
 
 <style lang="scss">
-/* App.vue 的全局样式拿不到 uni.scss 注入，所以这里不用 mixin，直接写纯 CSS 动画。 */
-/* 全局底色：情绪产品要"一屏一黑到底"，任何白闪都会破坏沉浸 */
+/* App.vue 的全局样式拿不到 uni.scss 注入，这里写字面色值（与 uni.scss 的 zone ramp 一致） */
 page,
 body {
-  background-color: #0B0B0F;
-  color: #F2F0EB;
+  background-color: #0c0e10;
+  color: #e3e6e4;
   font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Helvetica Neue',
     'Microsoft YaHei', sans-serif;
   -webkit-font-smoothing: antialiased;
@@ -21,75 +20,143 @@ body {
 
 /* H5 下 uni 会包一层容器，背景色要显式透传 */
 uni-page-body {
-  background-color: #0B0B0F;
+  background-color: #0c0e10;
 }
 
-/* 去掉 H5 的点击高亮，避免按钮出现灰框 */
+/* 去掉 H5 的点击高亮 */
 view,
 text,
 image {
   -webkit-tap-highlight-color: transparent;
 }
 
-/* 页面切换淡入（tab 之间）：只动 opacity，避免整屏重绘 */
-uni-page-body .page {
-  animation: pr-page-in 240ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
+/* 浏览器默认件也走这世界的油墨：选区、光标、滚动条 */
+::selection {
+  background-color: #d4006f;
+  color: #f7f8f7;
 }
 
-@keyframes pr-page-in {
-  from { opacity: 0; }
-  to   { opacity: 1; }
+::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}
+
+/* 焦点环：纸面上的细墨线，不用系统蓝 */
+:focus-visible {
+  outline: 2px solid #ff3d9a;
+  outline-offset: 2px;
 }
 
 /* ============================================================================
-   C3：把 uni 内置的 toast / modal 改成本 App 的暗色胶片风
-   不做自研 toast 组件的理由：uni 的这层 DOM 结构在所有端都一致，
-   重写样式即可达到"同一气质"，省下一套全局状态管理。
+   胶片颗粒（r2）：整屏一层细噪声，本地 SVG data URI，不落盘、不外链。
+   固定层 + 极低透明度，滚动时不重排；只给质感，不糊照片。
+   ========================================================================== */
+body::after {
+  content: '';
+  position: fixed;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 9999;
+  pointer-events: none;
+  opacity: 0.05;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='140' height='140'><filter id='g' x='0' y='0' width='100%' height='100%'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='140' height='140' filter='url(%23g)'/></svg>");
+  background-size: 140px 140px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body::after {
+    opacity: 0.035;
+  }
+}
+
+/* 页面切换：纸片落定（tab 之间）—— 只动 opacity：
+   若这里带 transform，.page 会成为 position:fixed 子元素的包含块，tabbar / 大图查看器会错位（实测踩过） */
+uni-page-body .page {
+  animation: pr-page-settle 240ms cubic-bezier(0.2, 1, 0.3, 1) both;
+}
+
+@keyframes pr-page-settle {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  uni-page-body .page {
+    animation: none;
+  }
+}
+
+/* ============================================================================
+   把 uni 内置的 toast / modal 改成本世界的纸面记录
+   uni 这层 DOM 在所有端一致，重写样式即可，不自研一套全局状态。
    ========================================================================== */
 .uni-toast,
 .uni-sample-toast {
-  background-color: rgba(20, 21, 27, 0.96) !important;
-  border: 1px solid #2a2b35;
-  border-radius: 14px !important;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+  background-color: #141719 !important;
+  border: 1px solid #2d3337;
+  border-radius: 0 !important;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.55);
 }
 
 .uni-toast .uni-toast__content,
 .uni-sample-toast .uni-sample-toast__content {
-  color: #f2f0eb !important;
+  color: #e3e6e4 !important;
   font-size: 13px !important;
-  letter-spacing: 0.2px;
+  letter-spacing: 0.02em;
 }
 
-/* 确认弹窗（删除照片） */
+/* 确认弹窗（删除照片）：纸面 + 细线 + 信号红 */
 .uni-modal {
-  background-color: #15161c !important;
-  border: 1px solid #2a2b35;
-  border-radius: 18px !important;
+  background-color: #e3e6e4 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
   overflow: hidden;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.6);
 }
+
 .uni-modal__hd .uni-modal__title,
 .uni-modal .uni-modal__title {
-  color: #f2f0eb !important;
+  color: #141719 !important;
   font-weight: 600 !important;
+  letter-spacing: 0.01em;
 }
+
 .uni-modal__bd,
 .uni-modal .uni-modal__bd {
-  color: #8a8a93 !important;
+  color: #444c51 !important;
   font-size: 13px !important;
   line-height: 1.7 !important;
 }
+
+.uni-modal__ft,
+.uni-modal .uni-modal__ft {
+  border-top: 1px solid rgba(20, 23, 25, 0.24) !important;
+}
+
 .uni-modal__btn,
 .uni-modal .uni-modal__btn {
-  color: #8a8a93 !important;
+  color: #444c51 !important;
   background-color: transparent !important;
-  border-top: 1px solid #24252e !important;
+  border-radius: 0 !important;
+  border-top: 0 !important;
   font-size: 15px !important;
 }
-/* "删除"这个确认键是红色的，其余仍是中性灰 */
+
+.uni-modal__btn:after,
+.uni-modal .uni-modal__btn:after {
+  border: 0 !important;
+  border-left: 1px solid rgba(20, 23, 25, 0.24) !important;
+}
+
 .uni-modal__btn_primary,
 .uni-modal .uni-modal__btn_primary {
-  color: #ff7a45 !important;
+  color: #b3261a !important;
   font-weight: 600 !important;
 }
 </style>

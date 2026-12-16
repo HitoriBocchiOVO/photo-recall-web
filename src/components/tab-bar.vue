@@ -1,16 +1,28 @@
 <template>
   <view class="tabbar">
     <view class="tab" :class="{ on: current === 'home' }" @tap="go('home')">
-      <view class="ico ico-home" :class="{ pop: current === 'home' }" />
-      <text>首页</text>
+      <view class="tick"></view>
+      <svg class="ico" :class="{ pop: current === 'home' }" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square">
+        <rect x="4.5" y="3.5" width="15" height="17" />
+        <path d="M4.5 15.5h15" />
+      </svg>
+      <text class="lab">首页</text>
     </view>
     <view class="tab" :class="{ on: current === 'timeline' }" @tap="go('timeline')">
-      <view class="ico ico-timeline" :class="{ pop: current === 'timeline' }" />
-      <text>时间线</text>
+      <view class="tick"></view>
+      <svg class="ico" :class="{ pop: current === 'timeline' }" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square">
+        <rect x="4.5" y="4.5" width="15" height="15" />
+        <path d="M12 4.5v15M4.5 12h15" />
+      </svg>
+      <text class="lab">时间线</text>
     </view>
     <view class="tab" :class="{ on: current === 'mine' }" @tap="go('mine')">
-      <view class="ico ico-mine" :class="{ pop: current === 'mine' }" />
-      <text>我的</text>
+      <view class="tick"></view>
+      <svg class="ico" :class="{ pop: current === 'mine' }" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square">
+        <rect x="4.5" y="4.5" width="15" height="15" />
+        <path d="M7.5 9.5h9M7.5 12.5h5M7.5 15.5h9" />
+      </svg>
+      <text class="lab">我的</text>
     </view>
   </view>
 </template>
@@ -20,8 +32,10 @@
  * 底部导航（自定义，不用原生 tabBar）。
  * 三格的理由：首页回答"今天看什么"、时间线回答"我有什么"、我的放数据与待做。
  * 回忆页不进 tab（它已经嵌在首页），从首页"全部 N 张"进。
+ *
+ * 三个图形是同一支笔画的（1.4 描边、方正笔画）：一帧印相 / 一张接触印相网格 / 一张记录卡。
  */
-const props = defineProps({
+defineProps({
   current: { type: String, default: 'home' }
 })
 
@@ -50,56 +64,63 @@ function go(key) {
   left: 0;
   right: 0;
   bottom: 0;
-  height: 72px;
+  height: 64px;
   padding-bottom: env(safe-area-inset-bottom);
   display: flex;
-  align-items: center;
+  align-items: stretch;
   justify-content: space-around;
-  background-color: rgba(11, 11, 15, 0.94);
-  border-top: 1px solid #1a1b22;
+  background-color: $z1;
+  border-top: 1px solid $z4;
   z-index: 50;
 }
 
 .tab {
+  position: relative;
+  flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  padding: 6px 22px;
-  font-size: 11px;
-  letter-spacing: 0.4px;
-  color: #5d5d66;
-  transition: color 0.18s ease;
+  justify-content: center;
+  gap: 5px;
+  color: $z7;
+  transition: color 180ms $ease-out;
 
   &.on {
-    color: $pr-text;
+    color: $text;
   }
-  &.on .ico {
-    border-color: $pr-film;
-    background-color: rgba(232, 185, 107, 0.16);
+}
+
+/* 当前 tab：顶部细线上那一小段洋红 —— 过滤器上的刻度 */
+.tick {
+  position: absolute;
+  top: -1px;
+  left: 50%;
+  width: 0;
+  height: 2px;
+  margin-left: 0;
+  background-color: $mag-hi;
+  transform: translateX(-50%) scaleX(0);
+  transition: transform 240ms $ease-out;
+
+  .tab.on & {
+    width: 28px;
+    transform: translateX(-50%) scaleX(1);
   }
+}
+
+.ico {
+  width: 22px;
+  height: 22px;
+  display: block;
 }
 
 .ico.pop {
   @include pop;
 }
-.ico {
-  width: 20px;
-  height: 20px;
-  border: 1.6px solid currentColor;
-  border-radius: 6px;
-  transition: border-color 0.18s ease, background-color 0.18s ease;
-}
 
-.ico-home {
-  border-radius: 4px 4px 6px 6px;
-}
-
-.ico-timeline {
-  border-radius: 3px;
-}
-
-.ico-mine {
-  border-radius: 50%;
+.lab {
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  line-height: 1;
 }
 </style>

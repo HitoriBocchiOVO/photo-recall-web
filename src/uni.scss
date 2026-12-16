@@ -1,70 +1,96 @@
 /* ============================================================================
    photo-recall 设计 token（uni.scss 会被自动注入每个组件的 scss）
-   规范来源：docs/design.md（改 token 必须同步改该文档）
+   视觉世界：暗房曝光记录（exposure record / zone ramp）
+   规范来源：docs/design.md —— 改 token 必须同步改该文档
+
+   世界里只有一套明暗：Z0…Z10 十一级 zone ramp（背光中性灰）。
+   颜色只做两件事：$mag（二向色洋红）= 过滤/选定；$sig（信号红）= 删除。
    ========================================================================== */
 
-/* 底色与色调 */
-$pr-bg:        #0B0B0F;
-$pr-card:      #15161C;
-$pr-line:      #22232B;
-$pr-text:      #F2F0EB;
-$pr-text-dim:  #8A8A93;
-$pr-film:      #E8B96B;   /* 胶片黄：只给情绪信息（年份） */
-$pr-action:    #FF7A45;   /* 暖橙：唯一主动作 */
+/* ---- zone ramp：唯一的明暗体系 ---- */
+$z0:  #07080a;   /* 最深：遮挡、viewer 底 */
+$z1:  #0c0e10;   /* 场：页面底（睡前关灯时房间里的暗场） */
+$z2:  #141719;   /* 纸上墨色 */
+$z3:  #1d2124;   /* 暗面上的抬升面 */
+$z4:  #2d3337;   /* 暗面上的细线 */
+$z5:  #444c51;   /* 纸上次级墨色 / 暗面细线加重 */
+$z6:  #5d666c;   /* 压住不用：只能给不可用态 */
+$z7:  #9099a0;   /* 暗面上的次级文字 */
+$z8:  #b9c0c4;
+$z9:  #e3e6e4;   /* 硫酸纸（vellum）/ 纸面 */
+$z10: #f7f8f7;   /* 最亮：主线文字、高光 */
 
-/* 圆角 / 间距 */
-$pr-r-lg: 20px;
-$pr-r-md: 16px;
-$pr-r-sm: 14px;
-$pr-gap-page: 20px;
+/* ---- 颜色只做两件事 ---- */
+$mag:    #d4006f;  /* 二向色洋红（fill）：被选中的那张、做选择的那个动作 */
+$mag-hi: #ff3d9a;  /* 同一色相的暗底文字/细线版本 */
+$sig:    #ff6b5e;  /* 信号红（暗底）：只给删除 */
+$sig-d:  #b3261a;  /* 信号红（纸面） */
+
+/* ---- 暗房光：安全灯只做氛围（光晕 ≤ 9% 透明度，绝不大面积铺红） ---- */
+$safelight: rgba(255, 84, 56, 0.085);
+
+/* ---- 语义别名 ---- */
+$field:      $z1;
+$paper:      $z9;
+$ink:        $z2;
+$ink-dim:    $z5;
+$rule-dark:  $z4;
+$rule-paper: rgba(20, 23, 25, 0.24);
+$text:       $z9;
+$text-mid:   $z7;
+
+/* ---- 空间 / 形状：每个部件都方正（"each squared internally"） ---- */
+$gutter: 16px;
+$r: 0px;
+$r-sm: 0px;
+
+/* ---- 字族：系统字体（中国境内不使用 Google Fonts，不留网络依赖） ---- */
+$f-prose: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Helvetica Neue',
+  'Microsoft YaHei', sans-serif;
+$f-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas,
+  'Liberation Mono', monospace;
 
 /* uni-app 默认变量（保留，避免内置组件样式错乱） */
-$uni-color-primary: #FF7A45;
-$uni-bg-color: #0B0B0F;
-$uni-text-color: #F2F0EB;
-
-/* ==========================================================================
-   动效基座（tokens 与 mixin）—— 直接内联在本文件，不走二级 @import：
-   uni-app 只把 uni.scss 的内容注入每个 SFC，二级 @import 在页面里解析不到，
-   会报 Undefined mixin（实测）。改这里就等于改全站动效。
-   ========================================================================== */
+$uni-color-primary: $mag;
+$uni-bg-color: $z1;
+$uni-text-color: $z9;
 
 /* ============================================================================
-   动效基座（A1）
-   规则只有三条，但必须全站统一 —— 三种时长混用，用户说不出哪不对，只觉得"糙"：
-     ① 只有三档时长：快 120 / 常规 240 / 慢 400
-     ② 进场只用 ease-out，弹性只用 ease-spring（仅 tab 图标、指示点这类小元素）
-     ③ 只动 transform 与 opacity，不动 width/height/top/left（低端安卓会掉帧）
-
-   本文件由 src/uni.scss @import 进来，因此每个 SFC 的 <style lang="scss"> 里可直接
-   @include press / @include fade-up(2) 使用，无需各自 import。
+   动效基座
+   规则：
+     ① 一屏只有一个被编排的时刻：照片显影之后，记录条被"写"出来（wipe）。
+     ② 其余只做"落纸"（settle）：位移 + 透明度，exponential ease-out。
+     ③ 只有小元素（tab 图标、指示点）允许弹性。
+     ④ 只动 transform / opacity / filter，不动 width/height/top/left。
    ========================================================================== */
 
 $t-fast: 120ms;
 $t-base: 240ms;
 $t-slow: 400ms;
+$t-develop: 640ms;   /* 一张印样在显影液里成形的时间（r2：比 r1 长一点，看得见） */
 
 $ease-out: cubic-bezier(0.22, 0.61, 0.36, 1);
-$ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+$ease-settle: cubic-bezier(0.2, 1, 0.3, 1);      /* sheet 落定：无回弹 */
+$ease-pop: cubic-bezier(0.2, 1, 0.3, 1);         /* 小元素的反馈：去掉了 r1 的弹性回弹，落定更稳 */
 
-/* 按压缩放：所有可点元素统一手感 */
-@mixin press($scale: 0.98) {
+/* 按下：所有可点元素统一手感 */
+@mixin press($scale: 0.985) {
   transition: transform $t-fast $ease-out;
   &:active {
     transform: scale($scale);
   }
 }
 
-/* 进场：上移 12px + 淡入；$i 为序号，用于兄弟元素依次出现（每档 60ms） */
-@mixin fade-up($i: 0) {
-  animation: pr-fade-up $t-base $ease-out both;
-  animation-delay: $i * 60ms;
+/* 落纸：纸片落定（stagger 每档 40ms） */
+@mixin settle($i: 0) {
+  animation: pr-settle 320ms $ease-settle both;
+  animation-delay: $i * 40ms;
 }
 
-@keyframes pr-fade-up {
+@keyframes pr-settle {
   from {
     opacity: 0;
-    transform: translateY(12px);
+    transform: translateY(10px);
   }
   to {
     opacity: 1;
@@ -72,9 +98,27 @@ $ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   }
 }
 
-/* 页面切换：内容区淡入（tab 之间用） */
+/* 记录条被写出来：从左向右的 wipe（照片显影之后才发生） */
+@mixin wipe($i: 0, $delay: 120ms) {
+  transform-origin: 0 50%;
+  animation: pr-wipe 320ms $ease-out both;
+  animation-delay: calc(#{$delay} + #{$i} * 40ms);
+}
+
+@keyframes pr-wipe {
+  from {
+    opacity: 0;
+    transform: scaleX(0.02);
+  }
+  to {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+}
+
+/* 页面切换：内容落定（tab 之间） */
 @mixin page-in {
-  animation: pr-page-in $t-base $ease-out both;
+  animation: pr-page-in $t-base $ease-settle both;
 }
 
 @keyframes pr-page-in {
@@ -86,36 +130,102 @@ $ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   }
 }
 
-/* 弹性点一下：tab 图标点中时的"回弹" */
+/* 轻按一下：只给指示点与 tab 小图形（r2 去掉弹性回弹：落定更稳，也更像这世界的纸） */
 @mixin pop {
-  animation: pr-pop 250ms $ease-spring both;
+  animation: pr-pop 220ms $ease-pop both;
 }
 
 @keyframes pr-pop {
-  0% {
-    transform: scale(1);
-  }
-  45% {
-    transform: scale(1.12);
-  }
-  100% {
-    transform: scale(1);
-  }
+  0% { transform: scale(0.94); }
+  100% { transform: scale(1); }
 }
 
-/* 骨架块呼吸：加载态用，比转圈更"贵" */
-@mixin skeleton {
-  background: linear-gradient(150deg, #17181f 0%, #1e1f27 50%, #17181f 100%);
-  background-size: 200% 100%;
-  animation: pr-shimmer 1.4s linear infinite;
+/* ---- 排线：密度就是负载（loading 是排线，冲突是两组排线交叉） ---- */
+@mixin hatch($ink: $z4, $gap: 5px) {
+  background-image: repeating-linear-gradient(45deg, $ink 0 1px, transparent 1px $gap);
 }
 
-@keyframes pr-shimmer {
-  0% {
-    background-position: 120% 0;
-  }
-  100% {
-    background-position: -40% 0;
+@mixin crosshatch($ink: $z4, $gap: 5px) {
+  background-image:
+    repeating-linear-gradient(45deg, $ink 0 1px, transparent 1px $gap),
+    repeating-linear-gradient(-45deg, $ink 0 1px, transparent 1px $gap);
+}
+
+/* 排线占位：还在曝光（比转圈更像这世界的事） */
+@mixin hatch-skeleton {
+  @include hatch($z4, 6px);
+  background-color: $z3;
+  background-size: 100% 100%;
+  animation: pr-hatch-drift 1.8s linear infinite;
+}
+
+@keyframes pr-hatch-drift {
+  0% { background-position: 0 0; }
+  100% { background-position: 12px 12px; }
+}
+
+/* ---- 排版角色：legend 是标记，quantity 是读数，prose 是话 ---- */
+@mixin legend {
+  font-family: $f-prose;
+  font-size: 11px;
+  line-height: 1.4;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+@mixin quantity {
+  font-family: $f-mono;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+/* ============================================================================
+   r2 质感层（全部纯 CSS / 本地 data URI，没有外链字体与 CDN 图片）
+   ========================================================================== */
+
+/* 暗房安全灯：只能当"氛围"用 —— 一个角上的小光晕，不铺满、不染色照片。
+   用在 .page 的 background-image 上，与 background-color 叠在一起。 */
+@mixin safelight($x: 78%, $y: -6%, $size: 58%) {
+  background-image: radial-gradient(
+    110% 70% at $x $y,
+    $safelight 0%,
+    rgba(255, 84, 56, 0) $size
+  );
+}
+
+/* 印相纸纤维：几乎看不见的横竖纹，让纸边不是一块死白 */
+@mixin paper-fiber {
+  background-image:
+    repeating-linear-gradient(90deg, rgba(20, 23, 25, 0.028) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(0deg, rgba(20, 23, 25, 0.02) 0 1px, transparent 1px 5px);
+}
+
+/* 底片齿孔带：胶片边缘的方孔（宽 100%，高度由 $h 给） */
+@mixin film-perf($h: 12px, $pitch: 18px) {
+  height: $h;
+  background-image: repeating-linear-gradient(
+    90deg,
+    transparent 0 5px,
+    $z4 5px 6px,
+    $z0 6px 14px,
+    $z4 14px 15px,
+    transparent 15px $pitch
+  );
+  background-size: $pitch 100%;
+}
+
+/* 显影槽里的一格：底片格的边与角标 */
+@mixin film-cell {
+  position: relative;
+  background-color: #0e1113;
+  box-shadow: inset 0 0 0 1px $z4;
+}
+
+/* 降级：prefers-reduced-motion 下保反馈、去位移 */
+@mixin reduce-motion {
+  @media (prefers-reduced-motion: reduce) {
+    @content;
   }
 }
 

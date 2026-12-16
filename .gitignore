@@ -7,3 +7,6 @@ unpackage/
 .vscode/
 __pycache__/
 *.pyc
+
+# agent 评审工作目录（r1/r2 截图等，体积大不入库）
+.impeccable/

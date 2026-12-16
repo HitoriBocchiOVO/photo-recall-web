@@ -4,44 +4,44 @@
       "path": "pages/home/index",
       "style": {
         "navigationStyle": "custom",
-        "backgroundColor": "#0B0B0F",
-        "backgroundColorContent": "#0B0B0F"
+        "backgroundColor": "#0c0e10",
+        "backgroundColorContent": "#0c0e10"
       }
     },
     {
       "path": "pages/timeline/index",
       "style": {
         "navigationStyle": "custom",
-        "backgroundColor": "#0B0B0F"
+        "backgroundColor": "#0c0e10"
       }
     },
     {
       "path": "pages/mine/index",
       "style": {
         "navigationStyle": "custom",
-        "backgroundColor": "#0B0B0F"
+        "backgroundColor": "#0c0e10"
       }
     },
     {
       "path": "pages/memory/index",
       "style": {
         "navigationStyle": "custom",
-        "backgroundColor": "#0B0B0F"
+        "backgroundColor": "#0c0e10"
       }
     },
     {
       "path": "pages/import/index",
       "style": {
         "navigationStyle": "custom",
-        "backgroundColor": "#0B0B0F"
+        "backgroundColor": "#0c0e10"
       }
     }
   ],
   "globalStyle": {
     "navigationStyle": "custom",
-    "backgroundColor": "#0B0B0F",
-    "backgroundColorTop": "#0B0B0F",
-    "backgroundColorBottom": "#0B0B0F",
+    "backgroundColor": "#0c0e10",
+    "backgroundColorTop": "#0c0e10",
+    "backgroundColorBottom": "#0c0e10",
     "backgroundTextStyle": "dark",
     "navigationBarTextStyle": "white",
     "navigationBarTitleText": "photo-recall"

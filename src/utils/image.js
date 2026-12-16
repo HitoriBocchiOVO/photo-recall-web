@@ -140,10 +140,9 @@ function boxHash(bitmap) {
   return out
 }
 
-/** 拍摄日：取图片内嵌时间拿不到（H5 File 无 EXIF 解析），先用文件最后修改时间的日期。 */
-function shotDayOf(file) {
-  const t = (file && file.lastModified) || Date.now()
-  const d = new Date(t)
+/** 拍摄日：按导入当天算（产品口径 2026-12-16 起：以导入时间为准，不再用文件 lastModified）。 */
+export function shotDayOf() {
+  const d = new Date()
   const m = String(d.getMonth() + 1).padStart(2, '0')
   const day = String(d.getDate()).padStart(2, '0')
   return `${d.getFullYear()}-${m}-${day}`
@@ -179,7 +178,7 @@ export async function describeImage(file, name) {
     pHash,
     width,
     height,
-    shotDay: shotDayOf(file),
+    shotDay: shotDayOf(),
     thumbBlob: thumb.blob,
     thumbWidth: thumb.width,
     thumbHeight: thumb.height,

@@ -114,6 +114,40 @@ export function uploadOne({ filePath, fileHash, pHash, shotDay, width, height, c
   })
 }
 
+/** App 端导入：上传已压缩的缩略图，服务端算哈希/去重/落库（返回 {verdict, photoId, dupPhotoId, thumbSize}）。 */
+export function uploadAppImport({ filePath, shotDay, width, height, city, devModel, locErr }) {
+  return new Promise((resolve, reject) => {
+    uni.uploadFile({
+      url: BASE_URL + '/api/import/app-upload',
+      filePath,
+      name: 'file',
+      formData: {
+        shotDay,
+        width: width || 0,
+        height: height || 0,
+        city: city || '',
+        devModel: devModel || '',
+        locErr: locErr || ''
+      },
+      header: { Authorization: 'Bearer ' + getToken() },
+      success(res) {
+        let body = {}
+        try {
+          body = JSON.parse(res.data)
+        } catch (e) {
+          reject(new Error('上传返回不是 JSON'))
+          return
+        }
+        if (body.code === 0) resolve(body.data)
+        else reject(new Error(body.msg || '导入失败'))
+      },
+      fail(err) {
+        reject(new Error('上传失败：' + (err.errMsg || '')))
+      }
+    })
+  })
+}
+
 /** 缩略图地址：<image src> 带不了请求头，所以令牌走 ?t=。 */
 export function thumbUrl(photoId) {
   return `${BASE_URL}/api/photo/${photoId}/thumb?t=${encodeURIComponent(getToken())}`
@@ -127,6 +161,10 @@ export const api = {
     authed(`/api/timeline?size=${size}` + (cursor ? `&cursor=${encodeURIComponent(cursor)}` : '')),
   years: () => authed('/api/timeline/years'),
   memoryToday: () => authed('/api/memory/today'),
+  /** 定位坐标（gcj02）→ 省/市短名（「广东·广州」/「上海」），失败 data 为空串。 */
+  geoRegeo: (lat, lng) => authed(`/api/geo/regeo?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}`),
+  /** 兜底：定位拿不到时按出口 IP 猜省市（服务端高德 IP 定位）。 */
+  geoIp: () => authed('/api/geo/ip-place'),
   /** 删除一张照片（后端物理删 + 清哈希桶，删完不可恢复）。 */
   deletePhoto: (id) => authed(`/api/photo/${id}`, { method: 'DELETE' })
 }
