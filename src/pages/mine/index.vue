@@ -45,6 +45,13 @@
         </view>
         <view class="chev"></view>
       </view>
+      <view class="row" @tap="goPlaces">
+        <view class="row-main">
+          <text class="row-t">按地点回顾</text>
+          <text class="row-s">按导入时所在的省市归类</text>
+        </view>
+        <view class="chev"></view>
+      </view>
     </view>
 
     <view class="block">
@@ -92,7 +99,7 @@ const yearNow = new Date().getFullYear()
 const todos = [
   { t: '换手机不丢数据（迁移码）', s: '未实现' },
   { t: '一家人共享同一个回忆流', s: '未实现' },
-  { t: '按人物 / 地点归类（不做人脸识别）', s: '未实现' }
+  { t: '按人物归类（不做人脸识别）', s: '未实现' }
 ]
 
 const estimate = computed(() => {
@@ -120,6 +127,10 @@ function goImport() {
 }
 function goTimeline() {
   uni.redirectTo({ url: '/pages/timeline/index' })
+}
+function goPlaces() {
+  // 按地点回顾是二级页（无 tab-bar），用 navigateTo 而不是 redirectTo
+  uni.navigateTo({ url: '/pages/place/index' })
 }
 </script>
 

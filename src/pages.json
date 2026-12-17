@@ -35,6 +35,20 @@
         "navigationStyle": "custom",
         "backgroundColor": "#0c0e10"
       }
+    },
+    {
+      "path": "pages/place/index",
+      "style": {
+        "navigationStyle": "custom",
+        "backgroundColor": "#0c0e10"
+      }
+    },
+    {
+      "path": "pages/place/detail",
+      "style": {
+        "navigationStyle": "custom",
+        "backgroundColor": "#0c0e10"
+      }
     }
   ],
   "globalStyle": {

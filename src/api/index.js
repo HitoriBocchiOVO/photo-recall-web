@@ -160,6 +160,11 @@ export const api = {
   timeline: (cursor, size = 30) =>
     authed(`/api/timeline?size=${size}` + (cursor ? `&cursor=${encodeURIComponent(cursor)}` : '')),
   years: () => authed('/api/timeline/years'),
+  /** 按地点回顾：地点列表（按导入时定位到的省市 `pr_photo.city` 归类，未知桶 key 固定 `__unknown__`）。 */
+  placeList: () => authed('/api/place/list'),
+  /** 某地点的照片：游标分页，返回结构与 /api/timeline 同构（{ items, nextCursor, hasMore }）。 */
+  placePhotos: (key, cursor, size = 30) =>
+    authed(`/api/place/photos?size=${size}&key=${encodeURIComponent(key)}` + (cursor ? `&cursor=${encodeURIComponent(cursor)}` : '')),
   memoryToday: () => authed('/api/memory/today'),
   /** 定位坐标（gcj02）→ 省/市短名（「广东·广州」/「上海」），失败 data 为空串。 */
   geoRegeo: (lat, lng) => authed(`/api/geo/regeo?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}`),
