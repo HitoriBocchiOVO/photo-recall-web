@@ -89,7 +89,7 @@
 
     <tab-bar current="home" />
 
-    <pr-viewer :show="viewerOn" :src="viewerUrl" :filter="viewerCss" :from="viewerFrom" @close="closeViewer">
+    <pr-viewer :show="viewerOn" :src="viewerUrl" :filter="viewerFilterCss" :from="viewerFrom" @close="closeViewer">
       <template #foot>
         <view class="viewer-foot">
           <view class="vf-rec">
@@ -112,6 +112,8 @@
       :src="sheetSrc"
       :filter-id="sheetFilterId"
       :filter-version="sheetFilterVersion"
+      :filter-strength="sheetFilterStrength"
+      @preview="onFilterPreview"
       @close="closeFilterSheet"
       @saved="onFilterSaved"
     />
@@ -139,7 +141,7 @@ import PrRecallPopup from '@/components/pr-recall-popup.vue'
 import PrError from '@/components/pr-error.vue'
 import { api, thumbUrl, ensureDevice, confirmDeletePhoto } from '@/api'
 import { rectOf } from '@/utils/flip'
-import { filterCss } from '@/utils/filters'
+import { filterCss, normalizeStrength } from '@/utils/filters'
 import { usePhotoFilterSheet } from '@/utils/photoFilter'
 
 /**
@@ -234,7 +236,8 @@ async function load() {
       url: thumbUrl(it.id),
       filterId: it.filterId || '',
       filterVersion: it.filterVersion || null,
-      filterCss: filterCss(it.filterId, it.filterVersion)
+      filterStrength: normalizeStrength(it.filterStrength),
+      filterCss: filterCss(it.filterId, it.filterVersion, it.filterStrength)
     }))
 
     total.value = yearsResp.total || 0
@@ -252,7 +255,8 @@ async function load() {
         url: thumbUrl(it.id),
         filterId: it.filterId || '',
         filterVersion: it.filterVersion || null,
-        filterCss: filterCss(it.filterId, it.filterVersion)
+        filterStrength: normalizeStrength(it.filterStrength),
+        filterCss: filterCss(it.filterId, it.filterVersion, it.filterStrength)
       }))
   } catch (e) {
     errorMsg.value = e.message
@@ -363,22 +367,31 @@ const {
   sheetSrc,
   sheetFilterId,
   sheetFilterVersion,
+  sheetFilterStrength,
+  sheetPreviewCss,
   openFilterSheet,
   closeFilterSheet,
+  onFilterPreview,
   onFilterSaved
 } = usePhotoFilterSheet(applyFilter)
+
+/** 抽屉开着且已有草稿预览：上方大图用草稿 css（'' = 草稿是原片）；否则照旧用 viewerCss */
+const viewerFilterCss = computed(() =>
+  sheetOn.value && sheetPreviewCss.value !== null ? sheetPreviewCss.value : viewerCss.value
+)
 
 function openFilter() {
   openFilterSheet(currentViewerItem())
 }
 
 /** 换完风格只改本地这一条（当前页数组 + 查看器当前对象），不整页重拉 */
-function applyFilter(id, filterId, filterVersion) {
-  const css = filterCss(filterId, filterVersion)
+function applyFilter(id, filterId, filterVersion, filterStrength) {
+  const css = filterCss(filterId, filterVersion, filterStrength)
   const patch = (it) => {
     if (it && it.id === id) {
       it.filterId = filterId
       it.filterVersion = filterVersion
+      it.filterStrength = filterStrength
       it.filterCss = css
     }
   }

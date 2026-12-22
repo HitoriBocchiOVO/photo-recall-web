@@ -82,7 +82,7 @@ import { onShow } from '@dcloudio/uni-app'
 import PrImage from '@/components/pr-image.vue'
 import PrError from '@/components/pr-error.vue'
 import { api, thumbUrl, ensureDevice } from '@/api'
-import { filterCss } from '@/utils/filters'
+import { filterCss, normalizeStrength } from '@/utils/filters'
 
 /**
  * 按地点回顾 · 地点列表（「去过的地方」）。
@@ -132,8 +132,10 @@ function mapPlace(p) {
     // 封面缩略图也要套滤镜：接口省略（原片）= '' / null
     coverFilterId: p.coverFilterId || '',
     coverFilterVersion: p.coverFilterVersion || null,
+    // 强度 0..100：接口省略 / 空（存量行）= 100（SPEC §0.4）
+    coverFilterStrength: normalizeStrength(p.coverFilterStrength),
     // css 在数据映射处预算好（照其余四页），模板里只取字段
-    coverFilterCss: filterCss(p.coverFilterId, p.coverFilterVersion)
+    coverFilterCss: filterCss(p.coverFilterId, p.coverFilterVersion, p.coverFilterStrength)
   }
 }
 

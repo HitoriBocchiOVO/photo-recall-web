@@ -101,6 +101,24 @@
           </view>
         </view>
       </view>
+      <!-- 程度（0..100）：选了预设才有；原片没有强度可言。与风格抽屉同一条口径 -->
+      <view class="style-deg" v-if="pickedId">
+        <view class="style-deg-head">
+          <text class="style-deg-k">程度</text>
+          <text class="style-deg-v">{{ pickedStrength }}%</text>
+        </view>
+        <view class="style-deg-bar">
+          <slider
+            :value="pickedStrength"
+            :min="0"
+            :max="100"
+            :step="1"
+            block-size="16"
+            @changing="onStrength"
+            @change="onStrength"
+          />
+        </view>
+      </view>
     </view>
 
     <text class="note">{{ noteText }}</text>
@@ -117,7 +135,7 @@ import { computed, ref, onMounted, onUnmounted } from 'vue'
 import { api, uploadOne, uploadAppImport, ensureDevice } from '@/api'
 import { describeImage, shotDayOf } from '@/utils/image'
 import { currentPlace, lastPlaceError } from '@/utils/location'
-import { filterOptions, filterCss, filterName } from '@/utils/filters'
+import { filterOptions, filterCss, filterName, normalizeStrength } from '@/utils/filters'
 
 // App 端（service 层没有 DOM/canvas/File）走「原生压缩 → 服务端算哈希/去重」这条路；
 // H5 端保持本地算哈希、先 check 再传（命中的一字节不传）。
@@ -162,7 +180,9 @@ const dupCount = ref(0)
 const styleOptions = filterOptions()
 const pickedId = ref('')
 const pickedVersion = ref(null)
-const pickedCss = computed(() => filterCss(pickedId.value, pickedVersion.value))
+/** 整批风格的程度 0..100（默认 100；原片时无意义、滑块隐藏） */
+const pickedStrength = ref(100)
+const pickedCss = computed(() => filterCss(pickedId.value, pickedVersion.value, pickedStrength.value))
 /** 小预览用的本地缩略图（待传列表第一张） */
 const stylePreviewSrc = ref('')
 let stylePreviewUrl = ''
@@ -172,6 +192,12 @@ let pendingUpload = null
 function pickStyle(o) {
   pickedId.value = o.id || ''
   pickedVersion.value = o.id ? o.version : null
+}
+
+/** 拖程度滑块：@changing 实时 / @change 收尾，两处都只改这一个数（预览随之重算） */
+function onStrength(e) {
+  const v = e && e.detail ? e.detail.value : pickedStrength.value
+  pickedStrength.value = normalizeStrength(v)
 }
 
 /** 预览源：当前待传列表第一张的本地缩略图（H5 = thumbBlob 的 objectURL，App = thumbPath） */
@@ -338,6 +364,7 @@ async function pickAndImport() {
   // 每批都从原片起：上一批选过的风格不能跟着这批走
   pickedId.value = ''
   pickedVersion.value = null
+  pickedStrength.value = 100
   const picked = await chooseImages()
   if (!picked.length) return
 
@@ -431,7 +458,8 @@ async function uploadH5Batch(place) {
         height: m.thumbHeight,
         city: place,
         filterId: pickedId.value,
-        filterVersion: pickedId.value ? pickedVersion.value : null
+        filterVersion: pickedId.value ? pickedVersion.value : null,
+        filterStrength: pickedId.value ? pickedStrength.value : null
       })
       uploadedCount.value++
       uploadedBytes.value += m.byteSize
@@ -533,6 +561,7 @@ async function importOnApp(picked) {
   // 每批都从原片起（与 pickAndImport 同一口径）
   pickedId.value = ''
   pickedVersion.value = null
+  pickedStrength.value = 100
   const placePromise = currentPlace()
   totalCount.value = picked.length
   uniqueItems.value = []
@@ -599,7 +628,8 @@ async function uploadAppBatch(placePromise) {
         city: place,
         locErr,
         filterId: pickedId.value,
-        filterVersion: pickedId.value ? pickedVersion.value : null
+        filterVersion: pickedId.value ? pickedVersion.value : null,
+        filterStrength: pickedId.value ? pickedStrength.value : null
       })
       if (resp.verdict === 'NEW') {
         uploadedCount.value++
@@ -1015,6 +1045,52 @@ function back() {
   .chip.on & {
     color: $z10;
     font-weight: 600;
+  }
+}
+
+/* ---------------- 程度（0..100）：选了预设才出现，与风格抽屉同一条口径 ---------------- */
+.style-deg {
+  margin-top: 14px;
+}
+.style-deg-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+.style-deg-k {
+  @include legend;
+  color: $z7;
+}
+.style-deg-v {
+  @include quantity;
+  font-size: 12px;
+  line-height: 1;
+  color: $z10;
+}
+/* uni <slider> 默认是蓝色 —— 换成本世界的 zone ramp / 洋红（只用既有 token） */
+.style-deg-bar {
+  margin-top: 2px;
+
+  :deep(uni-slider) {
+    display: block;
+    margin: 0;
+  }
+  :deep(.uni-slider-tap-area) {
+    padding: 10px 0;
+  }
+  :deep(.uni-slider-handle-wrapper) {
+    height: 2px;
+    border-radius: 0;
+    background-color: $z5;
+  }
+  :deep(.uni-slider-track) {
+    border-radius: 0;
+    background-color: $mag-hi;
+  }
+  :deep(.uni-slider-thumb) {
+    background-color: $z10;
+    box-shadow: 0 0 0 1px $z0;
   }
 }
 

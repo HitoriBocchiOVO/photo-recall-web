@@ -1,4 +1,5 @@
 import { BASE_URL } from '@/config'
+import { normalizeStrength } from '@/utils/filters'
 
 /**
  * 接口层：统一信封解析 + 设备令牌。
@@ -79,9 +80,19 @@ export async function authed(path, opts) {
   return request(path, opts)
 }
 
-/** 单张缩略图直传（multipart）。 */
-/** 冲印风格：filterId / filterVersion 只是随缩略图带过去的一条「配方」，不改上传字节。空 = 原片。 */
-export function uploadOne({ filePath, fileHash, pHash, shotDay, width, height, city, devModel, filterId, filterVersion }) {
+/**
+ * 强度字段的 formData 口径（照 filterVersion 的既有写法）：
+ * 没选滤镜时一律传空串（后端忽略该字段），选了就传归一后的 0..100（缺省 100）。
+ * 注意 0 是合法强度，不能写成 `filterStrength || ''`。
+ */
+function formStrength(filterId, filterStrength) {
+  if (!filterId) return ''
+  return normalizeStrength(filterStrength)
+}
+
+/** 单张缩略图直传（multipart）。
+ *  冲印风格：filterId / filterVersion / filterStrength 只是随缩略图带过去的一条「配方」，不改上传字节。空 = 原片。 */
+export function uploadOne({ filePath, fileHash, pHash, shotDay, width, height, city, devModel, filterId, filterVersion, filterStrength }) {
   return new Promise((resolve, reject) => {
     uni.uploadFile({
       url: BASE_URL + '/api/upload/one',
@@ -96,7 +107,8 @@ export function uploadOne({ filePath, fileHash, pHash, shotDay, width, height, c
         city: city || '',
         devModel: devModel || '',
         filterId: filterId || '',
-        filterVersion: filterId ? (filterVersion === null || filterVersion === undefined ? '' : filterVersion) : ''
+        filterVersion: filterId ? (filterVersion === null || filterVersion === undefined ? '' : filterVersion) : '',
+        filterStrength: formStrength(filterId, filterStrength)
       },
       header: { Authorization: 'Bearer ' + getToken() },
       success(res) {
@@ -118,7 +130,7 @@ export function uploadOne({ filePath, fileHash, pHash, shotDay, width, height, c
 }
 
 /** App 端导入：上传已压缩的缩略图，服务端算哈希/去重/落库（返回 {verdict, photoId, dupPhotoId, thumbSize}）。 */
-export function uploadAppImport({ filePath, shotDay, width, height, city, devModel, locErr, filterId, filterVersion }) {
+export function uploadAppImport({ filePath, shotDay, width, height, city, devModel, locErr, filterId, filterVersion, filterStrength }) {
   return new Promise((resolve, reject) => {
     uni.uploadFile({
       url: BASE_URL + '/api/import/app-upload',
@@ -132,7 +144,8 @@ export function uploadAppImport({ filePath, shotDay, width, height, city, devMod
         devModel: devModel || '',
         locErr: locErr || '',
         filterId: filterId || '',
-        filterVersion: filterId ? (filterVersion === null || filterVersion === undefined ? '' : filterVersion) : ''
+        filterVersion: filterId ? (filterVersion === null || filterVersion === undefined ? '' : filterVersion) : '',
+        filterStrength: formStrength(filterId, filterStrength)
       },
       header: { Authorization: 'Bearer ' + getToken() },
       success(res) {
@@ -181,11 +194,19 @@ export const api = {
   geoIp: () => authed('/api/geo/ip-place'),
   /** 删除一张照片（后端物理删 + 清哈希桶，删完不可恢复）。 */
   deletePhoto: (id) => authed(`/api/photo/${id}`, { method: 'DELETE' }),
-  /** 单张改 / 取消冲印风格：原片传 filterId=''（后端把两列写 NULL）。不改缩略图字节。 */
-  setPhotoFilter: (id, filterId, filterVersion) =>
+  /**
+   * 单张改 / 取消冲印风格：原片传 filterId=''（后端把三列写 NULL）。不改缩略图字节。
+   * filterStrength：选了滤镜时给 0..100（缺省 100），原片时给 null（后端忽略）。
+   * 注意 0 是合法强度 —— 不能写成 `filterStrength || 100`。
+   */
+  setPhotoFilter: (id, filterId, filterVersion, filterStrength) =>
     authed(`/api/photo/${id}/filter`, {
       method: 'PUT',
-      data: { filterId: filterId || '', filterVersion: filterId ? filterVersion : null }
+      data: {
+        filterId: filterId || '',
+        filterVersion: filterId ? filterVersion : null,
+        filterStrength: filterId ? formStrength(filterId, filterStrength) : null
+      }
     })
 }
 
