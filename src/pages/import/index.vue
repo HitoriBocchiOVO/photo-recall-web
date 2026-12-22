@@ -72,6 +72,37 @@
       </view>
     </view>
 
+    <!-- 本批风格：整批选一次（默认原片）。非破坏性 —— 上传的仍是原色缩略图，
+         这条配方只是 formData 里的两个字段；预览用待传第一张的本地缩略图套纯 CSS -->
+    <view class="style" v-if="state === 'style'">
+      <view class="style-head">
+        <text class="style-t">本批风格</text>
+        <text class="style-n">待传 {{ uniqueItems.length }} 张</text>
+      </view>
+      <view class="style-body">
+        <view class="style-win">
+          <image
+            class="style-img"
+            v-if="stylePreviewSrc"
+            :src="stylePreviewSrc"
+            mode="aspectFill"
+            :style="pickedCss ? { filter: pickedCss } : null"
+          />
+        </view>
+        <view class="chips">
+          <view
+            class="chip"
+            :class="{ on: pickedId === o.id }"
+            v-for="o in styleOptions"
+            :key="o.id || 'origin'"
+            @tap="pickStyle(o)"
+          >
+            <text class="chip-t">{{ filterName(o.id) }}</text>
+          </view>
+        </view>
+      </view>
+    </view>
+
     <text class="note">{{ noteText }}</text>
     <view class="primary-btn" :class="{ done: state === 'done' }" @tap="onPrimary">
       {{ primaryText }}
@@ -82,10 +113,11 @@
 </template>
 
 <script setup>
-import { computed, ref, onMounted } from 'vue'
+import { computed, ref, onMounted, onUnmounted } from 'vue'
 import { api, uploadOne, uploadAppImport, ensureDevice } from '@/api'
 import { describeImage, shotDayOf } from '@/utils/image'
 import { currentPlace, lastPlaceError } from '@/utils/location'
+import { filterOptions, filterCss, filterName } from '@/utils/filters'
 
 // App 端（service 层没有 DOM/canvas/File）走「原生压缩 → 服务端算哈希/去重」这条路；
 // H5 端保持本地算哈希、先 check 再传（命中的一字节不传）。
@@ -124,12 +156,84 @@ const uploadedCount = ref(0)
 const uploadedBytes = ref(0)
 const dupCount = ref(0)
 
+/* ---------------- 本批风格（P0） ----------------
+   整批只选一次，默认原片。滤镜只是一条配方：上传的字节、fileHash、pHash、
+   plus.zip.compressImage 的压缩参数一个都不动（SPEC §0.1）。 */
+const styleOptions = filterOptions()
+const pickedId = ref('')
+const pickedVersion = ref(null)
+const pickedCss = computed(() => filterCss(pickedId.value, pickedVersion.value))
+/** 小预览用的本地缩略图（待传列表第一张） */
+const stylePreviewSrc = ref('')
+let stylePreviewUrl = ''
+/** 暂停点：选完风格后由主按钮触发的那一步上传 */
+let pendingUpload = null
+
+function pickStyle(o) {
+  pickedId.value = o.id || ''
+  pickedVersion.value = o.id ? o.version : null
+}
+
+/** 预览源：当前待传列表第一张的本地缩略图（H5 = thumbBlob 的 objectURL，App = thumbPath） */
+function makeStylePreview() {
+  if (stylePreviewUrl && typeof URL !== 'undefined' && URL.revokeObjectURL) URL.revokeObjectURL(stylePreviewUrl)
+  stylePreviewUrl = ''
+  const first = uniqueItems.value[0]
+  if (!first) {
+    stylePreviewSrc.value = ''
+    return
+  }
+  if (first.thumbBlob && typeof URL !== 'undefined' && URL.createObjectURL) {
+    stylePreviewUrl = URL.createObjectURL(first.thumbBlob)
+    stylePreviewSrc.value = stylePreviewUrl
+  } else {
+    stylePreviewSrc.value = first.thumbPath || ''
+  }
+}
+
+/**
+ * 上传前停一拍：这一拍就是「选图之后 / 开始上传之前」。
+ * 之所以必须停：整批风格要看得见预览才选得动，而上传是一口气跑完的 ——
+ * 不停的话选项条只会在进度条后面闪过，谁也选不到。
+ */
+function enterStyleStep(run) {
+  pendingUpload = run
+  state.value = 'style'
+  // 去重走完、上传还没开始 —— 底片槽停在「去重」那格，别提前点亮「上传」
+  stepIdx.value = 1
+  pct.value = 0
+  makeStylePreview()
+}
+
+/**
+ * 停在「选风格」这一步就离开（点 × 或页面卸载）：上传还没跑，App 端
+ * plus.zip.compressImage 产出的临时缩略图不会有人删 —— 在这里清掉，别在设备上留垃圾。
+ * 已进入上传的（state !== 'style'）由每张的 finally 负责，这里不碰。
+ */
+function cleanupStyleTemp() {
+  if (state.value !== 'style') return
+  const items = uniqueItems.value || []
+  for (let i = 0; i < items.length; i++) {
+    if (items[i] && items[i].thumbPath) removeTempFile(items[i].thumbPath)
+  }
+  uniqueItems.value = []
+  pendingUpload = null
+}
+
+onUnmounted(() => {
+  cleanupStyleTemp()
+  if (stylePreviewUrl && typeof URL !== 'undefined' && URL.revokeObjectURL) URL.revokeObjectURL(stylePreviewUrl)
+  stylePreviewUrl = ''
+})
+
 const stateLabel = computed(() => {
   switch (state.value) {
     case 'scan': return '读取中'
     case 'check': return '判重中'
+    case 'style': return '选风格'
     case 'upload': return '上传中'
     case 'done': return '完成'
+    case 'dup': return '已导过'
     case 'error': return '出错'
     default: return '待选'
   }
@@ -141,10 +245,14 @@ const title = computed(() => {
       return '正在读取本地照片'
     case 'check':
       return '正在去重'
+    case 'style':
+      return '挑一种冲印风格'
     case 'upload':
       return '正在上传缩略图'
     case 'done':
       return '都就位了'
+    case 'dup':
+      return '这些照片都导过了'
     case 'error':
       return '出了点问题'
     default:
@@ -158,10 +266,14 @@ const sub = computed(() => {
       return '只读元数据，不上传任何图片'
     case 'check':
       return '连拍、截图、压缩过的副本会被自动合并'
+    case 'style':
+      return '整批统一；照片字节不变，只记一条风格配方'
     case 'upload':
       return '只传缩略图，不传原图 —— 这是省流量的关键'
     case 'done':
-      return '以后每天 20:00 给你看一张过去的今天'
+      return dupCount.value > 0 ? `另有 ${dupCount.value} 张之前导过，帮你跳过了` : '以后每天 20:00 给你看一张过去的今天'
+    case 'dup':
+      return '一张都没传 —— 同图、连拍、压缩副本都算重复'
     case 'error':
       return '已上传的照片不会重复计费，可直接重试'
     default:
@@ -179,10 +291,14 @@ const statText = computed(() => {
       return `已读取 ${Math.round((totalCount.value * pct.value) / 100)} / ${totalCount.value} 张`
     case 'check':
       return `共 ${totalCount.value} 张，正在判定是否已导入`
+    case 'style':
+      return `待传 ${uniqueItems.value.length} 张 · 选好风格就上传`
     case 'upload':
       return `待传 ${uniqueItems.value.length} 张 · 已完成 ${uploadedCount.value} 张`
     case 'done':
       return `${uploadedCount.value} 张已就位 · 跳过 ${dupCount.value} 张重复`
+    case 'dup':
+      return `0 张新照片 · 跳过 ${dupCount.value} 张重复`
     case 'error':
       return errorMsg.value
     default:
@@ -190,14 +306,18 @@ const statText = computed(() => {
   }
 })
 
-const noteText = computed(() =>
-  state.value === 'done'
-    ? '这些照片只在你自己的账号里，不会出现在任何公开位置'
-    : '屏幕可以关掉，导入会在后台继续 —— 但别关掉 App'
-)
+const noteText = computed(() => {
+  if (state.value === 'done') return '这些照片只在你自己的账号里，不会出现在任何公开位置'
+  // style 态还没开始上传，不能说「在后台继续」
+  if (state.value === 'style') return '选好后点下面按钮开始上传'
+  if (state.value === 'dup') return '没上传任何图片 —— 它们已经在你的时间线里了'
+  return '屏幕可以关掉，导入会在后台继续 —— 但别关掉 App'
+})
 
 const primaryText = computed(() => {
   if (state.value === 'done') return '去看那年今天'
+  if (state.value === 'dup') return '重新选照片'
+  if (state.value === 'style') return '按这个风格上传'
   if (state.value === 'idle') return '选择照片'
   if (state.value === 'error') return '重新选择'
   return '放到后台继续'
@@ -215,6 +335,9 @@ function humanSize(bytes) {
 
 async function pickAndImport() {
   errorMsg.value = ''
+  // 每批都从原片起：上一批选过的风格不能跟着这批走
+  pickedId.value = ''
+  pickedVersion.value = null
   const picked = await chooseImages()
   if (!picked.length) return
 
@@ -279,13 +402,19 @@ async function pickAndImport() {
   uniqueItems.value = newIdx.map((i) => metas[i])
   pct.value = 100
 
+  // 整批都重复：一张都没传 —— 这是「已导过」，不是「完成」
   if (!uniqueItems.value.length) {
-    state.value = 'done'
-    stepIdx.value = 3
+    state.value = 'dup'
+    stepIdx.value = 1
     return
   }
 
-  // 3) 逐张上传缩略图
+  // 3) 本批风格：上传前停一拍，选完由主按钮触发 uploadH5Batch
+  enterStyleStep(() => uploadH5Batch(place))
+}
+
+/** H5：逐张上传缩略图（字节仍是原色；filterId/filterVersion 只作为 formData 字段带走） */
+async function uploadH5Batch(place) {
   state.value = 'upload'
   stepIdx.value = 2
   pct.value = 0
@@ -300,7 +429,9 @@ async function pickAndImport() {
         shotDay: m.shotDay,
         width: m.thumbWidth,
         height: m.thumbHeight,
-        city: place
+        city: place,
+        filterId: pickedId.value,
+        filterVersion: pickedId.value ? pickedVersion.value : null
       })
       uploadedCount.value++
       uploadedBytes.value += m.byteSize
@@ -399,6 +530,9 @@ function removeTempFile(path) {
  * 重复的照片由服务端返回 DUP_EXACT / DUP_SIMILAR，前端照常计入「跳过重复」。
  */
 async function importOnApp(picked) {
+  // 每批都从原片起（与 pickAndImport 同一口径）
+  pickedId.value = ''
+  pickedVersion.value = null
   const placePromise = currentPlace()
   totalCount.value = picked.length
   uniqueItems.value = []
@@ -432,11 +566,17 @@ async function importOnApp(picked) {
     return
   }
 
-  // 2) 逐张上传缩略图 → 服务端算哈希/去重/落库
+  // 2) 本批风格：上传前停一拍（与 H5 同一处），选完由主按钮触发 uploadAppBatch
+  uniqueItems.value = items
+  enterStyleStep(() => uploadAppBatch(placePromise))
+}
+
+/** App：逐张上传已压缩的缩略图 → 服务端算哈希/去重/落库（只多带两个 formData 字段） */
+async function uploadAppBatch(placePromise) {
   state.value = 'upload'
   stepIdx.value = 2
-  uniqueItems.value = items
   pct.value = 0
+  const items = uniqueItems.value
   const place = await placePromise
   try {
     await ensureDevice()
@@ -457,7 +597,9 @@ async function importOnApp(picked) {
         width: it.width,
         height: it.height,
         city: place,
-        locErr
+        locErr,
+        filterId: pickedId.value,
+        filterVersion: pickedId.value ? pickedVersion.value : null
       })
       if (resp.verdict === 'NEW') {
         uploadedCount.value++
@@ -473,15 +615,32 @@ async function importOnApp(picked) {
     }
     pct.value = ((i + 1) / items.length) * 100
   }
-  state.value = uploadedCount.value > 0 ? 'done' : 'error'
-  if (state.value === 'error') {
-    errorMsg.value = lastErr || '一张都没传上去，检查网络后再试'
-  } else {
+  // 三分支：传上去了 = done；一张没传但全是重复 = dup（不是成功，也不是出错）；其余才是 error
+  if (uploadedCount.value > 0) {
+    state.value = 'done'
     stepIdx.value = 3
+  } else if (dupCount.value > 0) {
+    state.value = 'dup'
+    stepIdx.value = 1
+  } else {
+    state.value = 'error'
+    errorMsg.value = lastErr || '一张都没传上去，检查网络后再试'
   }
 }
 
 function onPrimary() {
+  if (state.value === 'style') {
+    // 选完风格，接着走上传那一步（只有这一个时机能把整批风格带上去）
+    const run = pendingUpload
+    pendingUpload = null
+    if (run) run()
+    return
+  }
+  if (state.value === 'dup') {
+    // 整批都导过了：重选一批，而不是当成功收尾
+    pickAndImport()
+    return
+  }
   if (state.value === 'done') {
     // 导入完回首页：那年今日就在首页，不需要再让用户自己找
     uni.redirectTo({ url: '/pages/home/index' })
@@ -495,8 +654,21 @@ function onPrimary() {
 }
 
 function back() {
-  // 优先回上一页（首页/我的/时间线进来的都能原路返回）；栈空时落首页
-  uni.navigateBack({ fail: () => uni.redirectTo({ url: '/pages/home/index' }) })
+  // style 态离开：App 端压缩出的临时缩略图先清掉再走
+  cleanupStyleTemp()
+  // 页面栈 > 1 才用 navigateBack 原路返回；直接打开/刷新时栈只有 1 层，
+  // H5 上 navigateBack 会静默无效（连 fail 都不触发）→ 显式 redirectTo 兜底
+  let stackLen = 0
+  try {
+    stackLen = (typeof getCurrentPages === 'function' && getCurrentPages() && getCurrentPages().length) || 0
+  } catch (e) {
+    stackLen = 0
+  }
+  if (stackLen > 1) {
+    uni.navigateBack({ fail: () => uni.redirectTo({ url: '/pages/home/index' }) })
+  } else {
+    uni.redirectTo({ url: '/pages/home/index' })
+  }
 }
 </script>
 
@@ -767,11 +939,92 @@ function back() {
   color: $sig;
 }
 
+/* ---------------- 本批风格：整批一次选（默认原片） ---------------- */
+.style {
+  margin-top: 22px;
+  padding-top: 14px;
+  border-top: 1px solid $z4;
+}
+.style-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.style-t {
+  font-size: 13px;
+  line-height: 1.3;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: $z10;
+}
+.style-n {
+  @include quantity;
+  font-size: 11.5px;
+  line-height: 1.3;
+  color: $z7;
+}
+.style-body {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 12px;
+}
+/* 小预览：待传第一张套当前选中的 css（纯 CSS，不烘焙、不改字节） */
+.style-win {
+  flex: 0 0 auto;
+  width: 84px;
+  height: 84px;
+  overflow: hidden;
+  background-color: $z3;
+  box-shadow: inset 0 0 0 1px $z4;
+}
+.style-img {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.chips {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 13px;
+  background-color: $z3;
+  box-shadow: inset 0 0 0 1px $z4;
+  transition: box-shadow 180ms $ease-out, background-color 180ms $ease-out;
+  @include press(0.97);
+
+  &.on {
+    background-color: $z2;
+    box-shadow: inset 0 0 0 1px $mag-hi, inset 0 -3px 0 $mag-hi;
+  }
+}
+.chip-t {
+  font-size: 12px;
+  line-height: 1.2;
+  color: $z7;
+  transition: color 180ms $ease-out;
+
+  .chip.on & {
+    color: $z10;
+    font-weight: 600;
+  }
+}
+
 @include reduce-motion {
   .tcell,
   .tcell-no,
   .tcell-t,
-  .seg {
+  .seg,
+  .chip,
+  .chip-t {
     transition-duration: 1ms;
   }
 }

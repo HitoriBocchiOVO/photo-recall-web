@@ -56,7 +56,7 @@
             @tap="open(item)"
           >
             <view class="plate-win" :id="'pv-' + item.id">
-              <pr-image class="plate-img" :src="item.url" mode="aspectFill" />
+              <pr-image class="plate-img" :src="item.url" :filter="item.filterCss" mode="aspectFill" />
             </view>
             <view class="plate-cap">
               <text class="plate-date">{{ humanDay(item.day) }}</text>
@@ -75,7 +75,7 @@
             :key="item.id"
             :id="'pv-' + item.id"
           >
-            <pr-image class="cell-img" :src="item.url" mode="aspectFill" @tap="open(item)" />
+            <pr-image class="cell-img" :src="item.url" :filter="item.filterCss" mode="aspectFill" @tap="open(item)" />
           </view>
         </view>
       </view>
@@ -87,7 +87,7 @@
 
     <tab-bar current="timeline" />
 
-    <pr-viewer :show="viewerOn" :src="viewerUrl" :from="viewerFrom" @close="viewerOn = false">
+    <pr-viewer :show="viewerOn" :src="viewerUrl" :filter="viewerCss" :from="viewerFrom" @close="viewerOn = false">
       <template #foot>
         <view class="viewer-foot">
           <view class="vf-rec">
@@ -99,9 +99,20 @@
             </view>
           </view>
           <text class="viewer-del" @tap.stop="deleteCurrent">删除这张</text>
+          <text class="viewer-filt" @tap.stop="openFilter">风格</text>
         </view>
       </template>
     </pr-viewer>
+
+    <pr-filter-sheet
+      :show="sheetOn"
+      :photo-id="sheetId"
+      :src="sheetSrc"
+      :filter-id="sheetFilterId"
+      :filter-version="sheetFilterVersion"
+      @close="closeFilterSheet"
+      @saved="onFilterSaved"
+    />
   </view>
 </template>
 
@@ -111,9 +122,12 @@ import { onShow } from '@dcloudio/uni-app'
 import TabBar from '@/components/tab-bar.vue'
 import PrImage from '@/components/pr-image.vue'
 import PrViewer from '@/components/pr-viewer.vue'
+import PrFilterSheet from '@/components/pr-filter-sheet.vue'
 import PrError from '@/components/pr-error.vue'
 import { api, thumbUrl, ensureDevice, confirmDeletePhoto } from '@/api'
 import { rectOf } from '@/utils/flip'
+import { filterCss } from '@/utils/filters'
+import { usePhotoFilterSheet } from '@/utils/photoFilter'
 
 /**
  * P2 时间线：按年翻自己的过去，游标分页（不是 offset）。
@@ -181,7 +195,15 @@ function cellSpan(len, i) {
 }
 
 function mapItems(list) {
-  return (list || []).map((it) => ({ id: it.id, day: it.day, city: it.city, url: thumbUrl(it.id) }))
+  return (list || []).map((it) => ({
+    id: it.id,
+    day: it.day,
+    city: it.city,
+    url: thumbUrl(it.id),
+    filterId: it.filterId || '',
+    filterVersion: it.filterVersion || null,
+    filterCss: filterCss(it.filterId, it.filterVersion)
+  }))
 }
 
 async function reload() {
@@ -226,6 +248,7 @@ onShow(reload)
 /* ---------------- 大图 ---------------- */
 const viewerOn = ref(false)
 const viewerUrl = ref('')
+const viewerCss = ref('')
 const viewerYear = ref('')
 const viewerMeta = ref('')
 const viewerId = ref(0)
@@ -233,10 +256,41 @@ const viewerFrom = ref(null)
 async function open(item) {
   viewerId.value = item.id
   viewerUrl.value = item.url
+  viewerCss.value = item.filterCss || ''
   viewerYear.value = `${item.day ? item.day.slice(0, 4) : ''}年${humanDay(item.day)}`
   viewerMeta.value = item.city || '未知地点'
   viewerFrom.value = await rectOf('#pv-' + item.id)
   viewerOn.value = true
+}
+
+/* ---------------- 单张改风格（查看器 #foot 的「风格」入口） ---------------- */
+const {
+  sheetOn,
+  sheetId,
+  sheetSrc,
+  sheetFilterId,
+  sheetFilterVersion,
+  openFilterSheet,
+  closeFilterSheet,
+  onFilterSaved
+} = usePhotoFilterSheet(applyFilter)
+
+function openFilter() {
+  openFilterSheet(items.value.find((it) => it.id === viewerId.value))
+}
+
+/** 换完风格只改本地这一条（当前页数组 + 查看器当前对象），不整页重拉 */
+function applyFilter(id, filterId, filterVersion) {
+  const css = filterCss(filterId, filterVersion)
+  const patch = (it) => {
+    if (it && it.id === id) {
+      it.filterId = filterId
+      it.filterVersion = filterVersion
+      it.filterCss = css
+    }
+  }
+  items.value.forEach(patch)
+  if (viewerId.value === id) viewerCss.value = css
 }
 
 async function deleteCurrent() {
@@ -580,6 +634,19 @@ function goImport() {
   letter-spacing: 0.02em;
   color: $sig;
   border-bottom: 1px solid rgba(255, 107, 94, 0.5);
+  @include press(0.96);
+}
+
+/* 「风格」= 行动，用洋红（与删除的信号红区分开） */
+.viewer-filt {
+  display: inline-block;
+  margin-top: 12px;
+  margin-left: 18px;
+  padding: 9px 0;
+  font-size: 13px;
+  letter-spacing: 0.02em;
+  color: $mag-hi;
+  border-bottom: 1px solid rgba(255, 61, 154, 0.5);
   @include press(0.96);
 }
 

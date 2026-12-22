@@ -59,7 +59,7 @@
             @tap="open(item)"
           >
             <view class="plate-win" :id="'pv-' + item.id">
-              <pr-image class="plate-img" :src="item.url" mode="aspectFill" />
+              <pr-image class="plate-img" :src="item.url" :filter="item.filterCss" mode="aspectFill" />
             </view>
             <view class="plate-cap">
               <text class="plate-date">{{ humanDay(item.day) }}</text>
@@ -78,7 +78,7 @@
             :key="item.id"
             :id="'pv-' + item.id"
           >
-            <pr-image class="cell-img" :src="item.url" mode="aspectFill" @tap="open(item)" />
+            <pr-image class="cell-img" :src="item.url" :filter="item.filterCss" mode="aspectFill" @tap="open(item)" />
           </view>
         </view>
       </view>
@@ -90,7 +90,7 @@
       </view>
     </scroll-view>
 
-    <pr-viewer :show="viewerOn" :src="viewerUrl" :from="viewerFrom" @close="viewerOn = false">
+    <pr-viewer :show="viewerOn" :src="viewerUrl" :filter="viewerCss" :from="viewerFrom" @close="viewerOn = false">
       <template #foot>
         <view class="viewer-foot">
           <view class="vf-rec">
@@ -102,9 +102,20 @@
             </view>
           </view>
           <text class="viewer-del" @tap.stop="deleteCurrent">删除这张</text>
+          <text class="viewer-filt" @tap.stop="openFilter">风格</text>
         </view>
       </template>
     </pr-viewer>
+
+    <pr-filter-sheet
+      :show="sheetOn"
+      :photo-id="sheetId"
+      :src="sheetSrc"
+      :filter-id="sheetFilterId"
+      :filter-version="sheetFilterVersion"
+      @close="closeFilterSheet"
+      @saved="onFilterSaved"
+    />
   </view>
 </template>
 
@@ -113,9 +124,12 @@ import { computed, ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import PrImage from '@/components/pr-image.vue'
 import PrViewer from '@/components/pr-viewer.vue'
+import PrFilterSheet from '@/components/pr-filter-sheet.vue'
 import PrError from '@/components/pr-error.vue'
 import { api, thumbUrl, ensureDevice, confirmDeletePhoto } from '@/api'
 import { rectOf } from '@/utils/flip'
+import { filterCss } from '@/utils/filters'
+import { usePhotoFilterSheet } from '@/utils/photoFilter'
 
 /**
  * 按地点回顾 · 某个地点的照片。
@@ -232,7 +246,15 @@ function cellSpan(len, i) {
 }
 
 function mapItems(list) {
-  return (list || []).map((it) => ({ id: it.id, day: it.day, city: it.city, url: thumbUrl(it.id) }))
+  return (list || []).map((it) => ({
+    id: it.id,
+    day: it.day,
+    city: it.city,
+    url: thumbUrl(it.id),
+    filterId: it.filterId || '',
+    filterVersion: it.filterVersion || null,
+    filterCss: filterCss(it.filterId, it.filterVersion)
+  }))
 }
 
 async function reload() {
@@ -311,6 +333,7 @@ onLoad((options) => {
 /* ---------------- 大图 ---------------- */
 const viewerOn = ref(false)
 const viewerUrl = ref('')
+const viewerCss = ref('')
 const viewerYear = ref('')
 const viewerMeta = ref('')
 const viewerId = ref(0)
@@ -319,10 +342,41 @@ const viewerFrom = ref(null)
 async function open(item) {
   viewerId.value = item.id
   viewerUrl.value = item.url
+  viewerCss.value = item.filterCss || ''
   viewerYear.value = `${item.day ? String(item.day).slice(0, 4) : ''}年${humanDay(item.day)}`
   viewerMeta.value = item.city || placeLabel.value || '未知地点'
   viewerFrom.value = await rectOf('#pv-' + item.id)
   viewerOn.value = true
+}
+
+/* ---------------- 单张改风格（查看器 #foot 的「风格」入口） ---------------- */
+const {
+  sheetOn,
+  sheetId,
+  sheetSrc,
+  sheetFilterId,
+  sheetFilterVersion,
+  openFilterSheet,
+  closeFilterSheet,
+  onFilterSaved
+} = usePhotoFilterSheet(applyFilter)
+
+function openFilter() {
+  openFilterSheet(items.value.find((it) => it.id === viewerId.value))
+}
+
+/** 换完风格只改本地这一条（当前页数组 + 查看器当前对象），不整页重拉 */
+function applyFilter(id, filterId, filterVersion) {
+  const css = filterCss(filterId, filterVersion)
+  const patch = (it) => {
+    if (it && it.id === id) {
+      it.filterId = filterId
+      it.filterVersion = filterVersion
+      it.filterCss = css
+    }
+  }
+  items.value.forEach(patch)
+  if (viewerId.value === id) viewerCss.value = css
 }
 
 async function deleteCurrent() {
@@ -340,8 +394,19 @@ async function deleteCurrent() {
 }
 
 function back() {
-  // 优先原路返回（从地点列表进来的就回列表）；栈空时落地点列表
-  uni.navigateBack({ fail: () => uni.redirectTo({ url: '/pages/place/index' }) })
+  // 优先原路返回（从地点列表进来的就回列表）；直接打开/刷新时页面栈只有 1 层，
+  // H5 上 navigateBack 会静默无效（连 fail 都不触发）→ 显式 redirectTo 兜底到地点列表
+  let stackLen = 0
+  try {
+    stackLen = (typeof getCurrentPages === 'function' && getCurrentPages() && getCurrentPages().length) || 0
+  } catch (e) {
+    stackLen = 0
+  }
+  if (stackLen > 1) {
+    uni.navigateBack({ fail: () => uni.redirectTo({ url: '/pages/place/index' }) })
+  } else {
+    uni.redirectTo({ url: '/pages/place/index' })
+  }
 }
 </script>
 
@@ -695,6 +760,20 @@ function back() {
   letter-spacing: 0.02em;
   color: $sig;
   border-bottom: 1px solid rgba(255, 107, 94, 0.5);
+  @include press(0.96);
+}
+
+/* 「风格」= 行动，用洋红（与删除的信号红区分开）；点按区同样撑到 44px */
+.viewer-filt {
+  display: inline-block;
+  margin-top: 12px;
+  margin-left: 18px;
+  padding: 14px 0;
+  line-height: 1.3;
+  font-size: 13px;
+  letter-spacing: 0.02em;
+  color: $mag-hi;
+  border-bottom: 1px solid rgba(255, 61, 154, 0.5);
   @include press(0.96);
 }
 

@@ -57,7 +57,13 @@
       >
         <view class="row-print">
           <view class="row-win" :class="{ blank: !p.coverPhotoId }">
-            <pr-image v-if="p.coverPhotoId" class="row-img" :src="thumbUrl(p.coverPhotoId)" mode="aspectFill" />
+            <pr-image
+              v-if="p.coverPhotoId"
+              class="row-img"
+              :src="thumbUrl(p.coverPhotoId)"
+              :filter="p.coverFilterCss"
+              mode="aspectFill"
+            />
           </view>
         </view>
         <view class="row-main">
@@ -76,6 +82,7 @@ import { onShow } from '@dcloudio/uni-app'
 import PrImage from '@/components/pr-image.vue'
 import PrError from '@/components/pr-error.vue'
 import { api, thumbUrl, ensureDevice } from '@/api'
+import { filterCss } from '@/utils/filters'
 
 /**
  * 按地点回顾 · 地点列表（「去过的地方」）。
@@ -121,7 +128,12 @@ function mapPlace(p) {
     count: p.count || 0,
     firstDay: p.firstDay || '',
     lastDay: p.lastDay || '',
-    coverPhotoId: p.coverPhotoId || 0
+    coverPhotoId: p.coverPhotoId || 0,
+    // 封面缩略图也要套滤镜：接口省略（原片）= '' / null
+    coverFilterId: p.coverFilterId || '',
+    coverFilterVersion: p.coverFilterVersion || null,
+    // css 在数据映射处预算好（照其余四页），模板里只取字段
+    coverFilterCss: filterCss(p.coverFilterId, p.coverFilterVersion)
   }
 }
 
@@ -173,8 +185,19 @@ function goImport() {
 }
 
 function back() {
-  // 优先原路返回（从「我的」进来的就回我的）；栈空时落「我的」
-  uni.navigateBack({ fail: () => uni.redirectTo({ url: '/pages/mine/index' }) })
+  // 优先原路返回（从「我的」进来的就回我的）；直接打开/刷新时页面栈只有 1 层，
+  // H5 上 navigateBack 会静默无效（连 fail 都不触发）→ 显式 redirectTo 兜底到「我的」
+  let stackLen = 0
+  try {
+    stackLen = (typeof getCurrentPages === 'function' && getCurrentPages() && getCurrentPages().length) || 0
+  } catch (e) {
+    stackLen = 0
+  }
+  if (stackLen > 1) {
+    uni.navigateBack({ fail: () => uni.redirectTo({ url: '/pages/mine/index' }) })
+  } else {
+    uni.redirectTo({ url: '/pages/mine/index' })
+  }
 }
 </script>
 

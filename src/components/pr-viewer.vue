@@ -2,7 +2,7 @@
   <view v-if="rendered" class="pv" @touchmove.stop.prevent>
     <view class="pv-bg" :class="{ on: active }" @tap="onClose" />
     <view class="pv-stage" :class="{ on: active }" :style="active ? null : stageStyle">
-      <pr-image class="pv-img" :src="src" mode="aspectFit" :lazy="false" />
+      <pr-image class="pv-img" :src="src" mode="aspectFit" :lazy="false" :filter="filter" />
     </view>
     <view class="pv-foot" :class="{ on: active }">
       <slot name="foot" />
@@ -37,7 +37,9 @@ const props = defineProps({
   show: { type: Boolean, default: false },
   src: { type: String, default: '' },
   /** 缩略图的视口矩形 { cx, cy, w, h }；为 null 时退化为居中淡入 */
-  from: { type: Object, default: null }
+  from: { type: Object, default: null },
+  /** 冲印风格滤镜：只套在照片上（外框 / 背景 / 底栏不套）；'' = 原片 */
+  filter: { type: String, default: '' }
 })
 const emit = defineEmits(['close'])
 

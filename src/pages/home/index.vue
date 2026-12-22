@@ -35,7 +35,7 @@
 
       <view class="print hero" v-if="cards.length" @tap="openViewer(0)">
         <view class="win" id="pv-h">
-          <pr-image class="win-img" :src="cards[0].url" mode="aspectFill" />
+          <pr-image class="win-img" :src="cards[0].url" :filter="cards[0].filterCss" mode="aspectFill" />
           <view class="win-sheen"></view>
         </view>
         <view class="rec">
@@ -73,7 +73,7 @@
             <view class="frames">
               <view class="frame" v-for="(p, i) in oldOnes" :key="p.id" @tap="openViewer(i + 1)">
                 <view class="frame-win" :id="'pv-t' + i">
-                  <pr-image class="frame-img" :src="p.url" mode="aspectFill" />
+                  <pr-image class="frame-img" :src="p.url" :filter="p.filterCss" mode="aspectFill" />
                 </view>
                 <view class="frame-meta">
                   <text class="frame-no">{{ pad2(i + 1) }}</text>
@@ -89,7 +89,7 @@
 
     <tab-bar current="home" />
 
-    <pr-viewer :show="viewerOn" :src="viewerUrl" :from="viewerFrom" @close="closeViewer">
+    <pr-viewer :show="viewerOn" :src="viewerUrl" :filter="viewerCss" :from="viewerFrom" @close="closeViewer">
       <template #foot>
         <view class="viewer-foot">
           <view class="vf-rec">
@@ -101,9 +101,30 @@
             </view>
           </view>
           <text class="vf-del" @tap.stop="deleteCurrent">删除这张</text>
+          <text class="vf-filt" @tap.stop="openFilter">风格</text>
         </view>
       </template>
     </pr-viewer>
+
+    <pr-filter-sheet
+      :show="sheetOn"
+      :photo-id="sheetId"
+      :src="sheetSrc"
+      :filter-id="sheetFilterId"
+      :filter-version="sheetFilterVersion"
+      @close="closeFilterSheet"
+      @saved="onFilterSaved"
+    />
+
+    <!-- 那年今日：每日一次，弹不弹由服务端 Redis 占位决定 -->
+    <pr-recall-popup
+      :show="popup.show"
+      :years-ago="popup.yearsAgo"
+      :city="popup.city"
+      :count="popup.count"
+      @close="popup.show = false"
+      @view="onPopupView"
+    />
   </view>
 </template>
 
@@ -113,9 +134,13 @@ import { onShow } from '@dcloudio/uni-app'
 import TabBar from '@/components/tab-bar.vue'
 import PrImage from '@/components/pr-image.vue'
 import PrViewer from '@/components/pr-viewer.vue'
+import PrFilterSheet from '@/components/pr-filter-sheet.vue'
+import PrRecallPopup from '@/components/pr-recall-popup.vue'
 import PrError from '@/components/pr-error.vue'
 import { api, thumbUrl, ensureDevice, confirmDeletePhoto } from '@/api'
 import { rectOf } from '@/utils/flip'
+import { filterCss } from '@/utils/filters'
+import { usePhotoFilterSheet } from '@/utils/photoFilter'
 
 /**
  * 首页：只回答"今天看什么"和"我有什么"。
@@ -203,7 +228,13 @@ async function load() {
     fallbackDay.value = mem.fallbackDay || ''
     yearsAgo.value = mem.yearsAgo || 0
     cards.value = (mem.items || []).map((it) => ({
-      id: it.id, day: it.day, city: it.city, url: thumbUrl(it.id)
+      id: it.id,
+      day: it.day,
+      city: it.city,
+      url: thumbUrl(it.id),
+      filterId: it.filterId || '',
+      filterVersion: it.filterVersion || null,
+      filterCss: filterCss(it.filterId, it.filterVersion)
     }))
 
     total.value = yearsResp.total || 0
@@ -215,7 +246,14 @@ async function load() {
     const firstId = cards.value.length ? cards.value[0].id : null
     oldOnes.value = tlItems
       .filter((it) => it.id !== firstId)
-      .map((it) => ({ id: it.id, day: it.day, url: thumbUrl(it.id) }))
+      .map((it) => ({
+        id: it.id,
+        day: it.day,
+        url: thumbUrl(it.id),
+        filterId: it.filterId || '',
+        filterVersion: it.filterVersion || null,
+        filterCss: filterCss(it.filterId, it.filterVersion)
+      }))
   } catch (e) {
     errorMsg.value = e.message
   } finally {
@@ -241,14 +279,58 @@ function rollTo(target) {
   tick()
 }
 
-onShow(load)
+/* ---------------- 那年今日（每日一次的回忆弹窗） ---------------- */
+/** 弹窗状态：show=false 时组件不渲染任何东西 */
+const popup = ref({ show: false, yearsAgo: 0, city: '', count: 0 })
+
+/** 本地日 YYYY-MM-DD：本地标记用它比较，跨天自然失效 */
+function localYmd() {
+  const d = new Date()
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
+}
+
+/** 心跳（fire-and-forget）：刷新 last_open，失败不影响首页 */
+function heartbeatSilent() {
+  api.heartbeat().catch(() => {})
+}
+
+/**
+ * 弹窗占位：本地当天没试过才问服务端，服务端 Redis 说了算（同一天第二次必然是 show=false）。
+ * 拿到响应就记本地标记 —— 当天不再请求、也不再弹；网络失败不记，下次进首页可重试。
+ */
+async function maybeShowRecallPopup() {
+  const ymd = localYmd()
+  if (uni.getStorageSync('pr_recall_popup_day') === ymd) return
+  try {
+    const d = await api.claimRecallPopup()
+    uni.setStorageSync('pr_recall_popup_day', ymd)
+    if (d && d.show) {
+      popup.value = { show: true, yearsAgo: d.yearsAgo || 0, city: d.city || '', count: d.count || 0 }
+    }
+  } catch (e) {
+    /* 网络失败不记 flag，下次进首页可重试 */
+  }
+}
+
+function onPopupView() {
+  popup.value.show = false
+  uni.redirectTo({ url: '/pages/memory/index' })
+}
+
+onShow(() => {
+  load()
+  heartbeatSilent()
+  maybeShowRecallPopup()
+})
 
 /* ---------------- 大图 ---------------- */
 const viewerOn = ref(false)
 const viewerUrl = ref('')
+const viewerCss = ref('')
 const viewerYear = ref('')
 const viewerMeta = ref('')
 const viewerIdx = ref(-1)
+const viewerId = ref(0)
 /** 缩略图在屏幕上的位置：给 <pr-viewer> 做原位放大/缩回的起点 */
 const viewerFrom = ref(null)
 
@@ -257,7 +339,9 @@ async function openViewer(i) {
   const list = cards.value.concat(oldOnes.value)
   const item = list[i]
   if (!item) return
+  viewerId.value = item.id
   viewerUrl.value = item.url
+  viewerCss.value = item.filterCss || ''
   viewerYear.value = `${yearOf(item.day)}年${humanDay(item.day)}`
   viewerMeta.value = item.city || '未知地点'
   // i=0 是大印样；其余来自"很久没看了"底片条（顺序与 oldOnes 一致）
@@ -266,6 +350,41 @@ async function openViewer(i) {
 }
 function closeViewer() {
   viewerOn.value = false
+}
+
+/* ---------------- 单张改风格（查看器 #foot 的「风格」入口） ---------------- */
+function currentViewerItem() {
+  return cards.value.concat(oldOnes.value)[viewerIdx.value]
+}
+
+const {
+  sheetOn,
+  sheetId,
+  sheetSrc,
+  sheetFilterId,
+  sheetFilterVersion,
+  openFilterSheet,
+  closeFilterSheet,
+  onFilterSaved
+} = usePhotoFilterSheet(applyFilter)
+
+function openFilter() {
+  openFilterSheet(currentViewerItem())
+}
+
+/** 换完风格只改本地这一条（当前页数组 + 查看器当前对象），不整页重拉 */
+function applyFilter(id, filterId, filterVersion) {
+  const css = filterCss(filterId, filterVersion)
+  const patch = (it) => {
+    if (it && it.id === id) {
+      it.filterId = filterId
+      it.filterVersion = filterVersion
+      it.filterCss = css
+    }
+  }
+  cards.value.forEach(patch)
+  oldOnes.value.forEach(patch)
+  if (viewerId.value === id) viewerCss.value = css
 }
 
 async function deleteCurrent() {
@@ -644,6 +763,19 @@ function goImport() {
   letter-spacing: 0.02em;
   color: $sig;
   border-bottom: 1px solid rgba(255, 107, 94, 0.5);
+  @include press(0.96);
+}
+
+/* 「风格」= 行动，用洋红（与删除的信号红区分开） */
+.vf-filt {
+  display: inline-block;
+  margin-top: 12px;
+  margin-left: 18px;
+  padding: 9px 0;
+  font-size: 13px;
+  letter-spacing: 0.02em;
+  color: $mag-hi;
+  border-bottom: 1px solid rgba(255, 61, 154, 0.5);
   @include press(0.96);
 }
 

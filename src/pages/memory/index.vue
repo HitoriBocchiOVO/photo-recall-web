@@ -33,7 +33,7 @@
             <view class="card" v-for="(c, i) in cards" :key="c.id" @tap="openViewer(i)">
               <view class="card-win" :id="'pv-c' + i">
                 <view class="card-photo-wrap" :style="{ transform: 'translateX(' + parallaxX(i) + 'px)' }">
-                  <pr-image class="card-photo" :src="c.url" mode="aspectFill" />
+                  <pr-image class="card-photo" :src="c.url" :filter="c.filterCss" mode="aspectFill" />
                 </view>
                 <view class="card-dim" :style="{ opacity: dimOf(i) }"></view>
               </view>
@@ -76,7 +76,7 @@
 
     <tab-bar current="home" />
 
-    <pr-viewer :show="viewerOn" :src="viewerUrl" :from="viewerFrom" @close="closeViewer">
+    <pr-viewer :show="viewerOn" :src="viewerUrl" :filter="viewerCss" :from="viewerFrom" @close="closeViewer">
       <template #foot>
         <view class="viewer-foot">
           <view class="vf-rec">
@@ -88,9 +88,20 @@
             </view>
           </view>
           <text class="vf-del" @tap.stop="deleteCurrent">删除这张</text>
+          <text class="vf-filt" @tap.stop="openFilter">风格</text>
         </view>
       </template>
     </pr-viewer>
+
+    <pr-filter-sheet
+      :show="sheetOn"
+      :photo-id="sheetId"
+      :src="sheetSrc"
+      :filter-id="sheetFilterId"
+      :filter-version="sheetFilterVersion"
+      @close="closeFilterSheet"
+      @saved="onFilterSaved"
+    />
   </view>
 </template>
 
@@ -100,9 +111,12 @@ import { onShow } from '@dcloudio/uni-app'
 import TabBar from '@/components/tab-bar.vue'
 import PrImage from '@/components/pr-image.vue'
 import PrViewer from '@/components/pr-viewer.vue'
+import PrFilterSheet from '@/components/pr-filter-sheet.vue'
 import PrError from '@/components/pr-error.vue'
 import { api, thumbUrl, ensureDevice, confirmDeletePhoto } from '@/api'
 import { rectOf } from '@/utils/flip'
+import { filterCss } from '@/utils/filters'
+import { usePhotoFilterSheet } from '@/utils/photoFilter'
 
 /**
  * P1 那年今日：3 秒内给出一张用户自己都忘了的照片。
@@ -162,7 +176,10 @@ async function load() {
       id: it.id,
       day: it.day,
       city: it.city,
-      url: thumbUrl(it.id)
+      url: thumbUrl(it.id),
+      filterId: it.filterId || '',
+      filterVersion: it.filterVersion || null,
+      filterCss: filterCss(it.filterId, it.filterVersion)
     }))
   } catch (e) {
     errorMsg.value = e.message
@@ -208,6 +225,7 @@ function dimOf(i) {
 /* ---------------- 大图 ---------------- */
 const viewerOn = ref(false)
 const viewerUrl = ref('')
+const viewerCss = ref('')
 const viewerYear = ref('')
 const viewerMeta = ref('')
 const viewerIdx = ref(-1)
@@ -217,6 +235,7 @@ async function openViewer(i) {
   viewerIdx.value = i
   const c = cards.value[i]
   viewerUrl.value = c.url
+  viewerCss.value = c.filterCss || ''
   viewerYear.value = `${yearOf(c.day)}年${humanDay(c.day)}`
   viewerMeta.value = c.city || '未知地点'
   viewerFrom.value = await rectOf('#pv-c' + i)
@@ -225,6 +244,37 @@ async function openViewer(i) {
 
 function closeViewer() {
   viewerOn.value = false
+}
+
+/* ---------------- 单张改风格（查看器 #foot 的「风格」入口） ---------------- */
+const {
+  sheetOn,
+  sheetId,
+  sheetSrc,
+  sheetFilterId,
+  sheetFilterVersion,
+  openFilterSheet,
+  closeFilterSheet,
+  onFilterSaved
+} = usePhotoFilterSheet(applyFilter)
+
+function openFilter() {
+  openFilterSheet(cards.value[viewerIdx.value])
+}
+
+/** 换完风格只改本地这一条（当前页数组 + 查看器当前对象），不整页重拉 */
+function applyFilter(id, filterId, filterVersion) {
+  const css = filterCss(filterId, filterVersion)
+  const patch = (it) => {
+    if (it && it.id === id) {
+      it.filterId = filterId
+      it.filterVersion = filterVersion
+      it.filterCss = css
+    }
+  }
+  cards.value.forEach(patch)
+  const cur = cards.value[viewerIdx.value]
+  if (cur && cur.id === id) viewerCss.value = css
 }
 
 async function deleteCurrent() {
@@ -557,6 +607,19 @@ function goImport() {
   letter-spacing: 0.02em;
   color: $sig;
   border-bottom: 1px solid rgba(255, 107, 94, 0.5);
+  @include press(0.96);
+}
+
+/* 「风格」= 行动，用洋红（与删除的信号红区分开） */
+.vf-filt {
+  display: inline-block;
+  margin-top: 12px;
+  margin-left: 18px;
+  padding: 9px 0;
+  font-size: 13px;
+  letter-spacing: 0.02em;
+  color: $mag-hi;
+  border-bottom: 1px solid rgba(255, 61, 154, 0.5);
   @include press(0.96);
 }
 

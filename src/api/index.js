@@ -80,7 +80,8 @@ export async function authed(path, opts) {
 }
 
 /** 单张缩略图直传（multipart）。 */
-export function uploadOne({ filePath, fileHash, pHash, shotDay, width, height, city, devModel }) {
+/** 冲印风格：filterId / filterVersion 只是随缩略图带过去的一条「配方」，不改上传字节。空 = 原片。 */
+export function uploadOne({ filePath, fileHash, pHash, shotDay, width, height, city, devModel, filterId, filterVersion }) {
   return new Promise((resolve, reject) => {
     uni.uploadFile({
       url: BASE_URL + '/api/upload/one',
@@ -93,7 +94,9 @@ export function uploadOne({ filePath, fileHash, pHash, shotDay, width, height, c
         width: width || 0,
         height: height || 0,
         city: city || '',
-        devModel: devModel || ''
+        devModel: devModel || '',
+        filterId: filterId || '',
+        filterVersion: filterId ? (filterVersion === null || filterVersion === undefined ? '' : filterVersion) : ''
       },
       header: { Authorization: 'Bearer ' + getToken() },
       success(res) {
@@ -115,7 +118,7 @@ export function uploadOne({ filePath, fileHash, pHash, shotDay, width, height, c
 }
 
 /** App 端导入：上传已压缩的缩略图，服务端算哈希/去重/落库（返回 {verdict, photoId, dupPhotoId, thumbSize}）。 */
-export function uploadAppImport({ filePath, shotDay, width, height, city, devModel, locErr }) {
+export function uploadAppImport({ filePath, shotDay, width, height, city, devModel, locErr, filterId, filterVersion }) {
   return new Promise((resolve, reject) => {
     uni.uploadFile({
       url: BASE_URL + '/api/import/app-upload',
@@ -127,7 +130,9 @@ export function uploadAppImport({ filePath, shotDay, width, height, city, devMod
         height: height || 0,
         city: city || '',
         devModel: devModel || '',
-        locErr: locErr || ''
+        locErr: locErr || '',
+        filterId: filterId || '',
+        filterVersion: filterId ? (filterVersion === null || filterVersion === undefined ? '' : filterVersion) : ''
       },
       header: { Authorization: 'Bearer ' + getToken() },
       success(res) {
@@ -166,12 +171,22 @@ export const api = {
   placePhotos: (key, cursor, size = 30) =>
     authed(`/api/place/photos?size=${size}&key=${encodeURIComponent(key)}` + (cursor ? `&cursor=${encodeURIComponent(cursor)}` : '')),
   memoryToday: () => authed('/api/memory/today'),
+  /** 首页 onShow 调一次（fire-and-forget）：刷新 pr_user.last_open，给「那年今日」预计算筛活跃用户用。 */
+  heartbeat: () => authed('/api/device/heartbeat', { method: 'POST' }),
+  /** 「那年今日」弹窗占位：服务端 Redis 每日一次原子占用，返回 { show, yearsAgo, city, count }。 */
+  claimRecallPopup: () => authed('/api/memory/popup/claim', { method: 'POST' }),
   /** 定位坐标（gcj02）→ 省/市短名（「广东·广州」/「上海」），失败 data 为空串。 */
   geoRegeo: (lat, lng) => authed(`/api/geo/regeo?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}`),
   /** 兜底：定位拿不到时按出口 IP 猜省市（服务端高德 IP 定位）。 */
   geoIp: () => authed('/api/geo/ip-place'),
   /** 删除一张照片（后端物理删 + 清哈希桶，删完不可恢复）。 */
-  deletePhoto: (id) => authed(`/api/photo/${id}`, { method: 'DELETE' })
+  deletePhoto: (id) => authed(`/api/photo/${id}`, { method: 'DELETE' }),
+  /** 单张改 / 取消冲印风格：原片传 filterId=''（后端把两列写 NULL）。不改缩略图字节。 */
+  setPhotoFilter: (id, filterId, filterVersion) =>
+    authed(`/api/photo/${id}/filter`, {
+      method: 'PUT',
+      data: { filterId: filterId || '', filterVersion: filterId ? filterVersion : null }
+    })
 }
 
 /**
