@@ -16,6 +16,22 @@ if (process.env.NODE_ENV !== 'production') {
 
 export const BASE_URL = base
 
+/**
+ * 公开只读分享页（pages/share/view）的 H5 地址前缀 —— 只用来拼「复制链接」那条 URL：
+ * `${SHARE_H5_BASE}/#/pages/share/view?k=<key>`。
+ * - 生产：公网 H5 包所在的子路径 http://8.134.237.52/photo-recall-h5
+ * - 本地 H5 开发（NODE_ENV !== 'production'）：vite 开发服务器 http://127.0.0.1:5180
+ * 写法照 BASE_URL：同样不用 import.meta（App 的 service 层没有 document，会炸整包）。
+ */
+let shareBase = 'http://8.134.237.52/photo-recall-h5'
+// #ifdef H5
+if (process.env.NODE_ENV !== 'production') {
+  shareBase = 'http://127.0.0.1:5180'
+}
+// #endif
+
+export const SHARE_H5_BASE = shareBase
+
 /** 缩略图长边上限，与设计约束一致（只存缩略图，不存原图）。 */
 export const THUMB_MAX_EDGE = 1080
 

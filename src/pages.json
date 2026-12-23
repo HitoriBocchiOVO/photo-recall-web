@@ -84,6 +84,20 @@
         "navigationStyle": "custom",
         "backgroundColor": "#0c0e10"
       }
+    },
+    {
+      "path": "pages/share/view",
+      "style": {
+        "navigationStyle": "custom",
+        "backgroundColor": "#0c0e10"
+      }
+    },
+    {
+      "path": "pages/share/list",
+      "style": {
+        "navigationStyle": "custom",
+        "backgroundColor": "#0c0e10"
+      }
     }
   ],
   "globalStyle": {

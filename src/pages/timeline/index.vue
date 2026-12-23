@@ -100,6 +100,7 @@
           </view>
           <text class="viewer-del" @tap.stop="deleteCurrent">删除这张</text>
           <text class="viewer-filt" @tap.stop="openFilter">风格</text>
+          <text class="viewer-share" @tap.stop="openShare">分享</text>
         </view>
       </template>
     </pr-viewer>
@@ -115,6 +116,19 @@
       @close="closeFilterSheet"
       @saved="onFilterSaved"
     />
+
+    <!-- 分享浮层（z-index 130，压在 pr-viewer 之上）：合成卡片 + 复制只读链接 -->
+    <pr-share-sheet
+      :show="shareOn"
+      :photo-id="shareItem.id"
+      :photo-url="shareItem.url"
+      :day="shareItem.day"
+      :city="shareItem.city"
+      :filter-id="shareItem.filterId"
+      :filter-version="shareItem.filterVersion"
+      :filter-strength="shareItem.filterStrength"
+      @close="shareOn = false"
+    />
   </view>
 </template>
 
@@ -125,6 +139,7 @@ import TabBar from '@/components/tab-bar.vue'
 import PrImage from '@/components/pr-image.vue'
 import PrViewer from '@/components/pr-viewer.vue'
 import PrFilterSheet from '@/components/pr-filter-sheet.vue'
+import PrShareSheet from '@/components/pr-share-sheet.vue'
 import PrError from '@/components/pr-error.vue'
 import { api, thumbUrl, ensureDevice, confirmDeletePhoto } from '@/api'
 import { rectOf } from '@/utils/flip'
@@ -288,6 +303,34 @@ const viewerFilterCss = computed(() =>
 
 function openFilter() {
   openFilterSheet(items.value.find((it) => it.id === viewerId.value))
+}
+
+/* ---------------- 分享（查看器 #foot 的「分享」入口 → pr-share-sheet） ---------------- */
+const shareOn = ref(false)
+/** 打开浮层时的快照：查看器当前那张的数据（photoId / 带令牌的 thumb 地址 / day / city / 风格三字段） */
+const shareItem = ref({
+  id: 0,
+  url: '',
+  day: '',
+  city: '',
+  filterId: '',
+  filterVersion: null,
+  filterStrength: 100
+})
+
+function openShare() {
+  const it = items.value.find((x) => x.id === viewerId.value)
+  if (!it) return
+  shareItem.value = {
+    id: it.id,
+    url: it.url,
+    day: it.day || '',
+    city: it.city || '',
+    filterId: it.filterId || '',
+    filterVersion: it.filterVersion || null,
+    filterStrength: normalizeStrength(it.filterStrength)
+  }
+  shareOn.value = true
 }
 
 /** 换完风格只改本地这一条（当前页数组 + 查看器当前对象），不整页重拉 */
@@ -651,6 +694,19 @@ function goImport() {
 
 /* 「风格」= 行动，用洋红（与删除的信号红区分开） */
 .viewer-filt {
+  display: inline-block;
+  margin-top: 12px;
+  margin-left: 18px;
+  padding: 9px 0;
+  font-size: 13px;
+  letter-spacing: 0.02em;
+  color: $mag-hi;
+  border-bottom: 1px solid rgba(255, 61, 154, 0.5);
+  @include press(0.96);
+}
+
+/* 「分享」与「风格」同一族（都是行动 → 洋红），字号与间距一致，三个入口才排得下同一行 */
+.viewer-share {
   display: inline-block;
   margin-top: 12px;
   margin-left: 18px;

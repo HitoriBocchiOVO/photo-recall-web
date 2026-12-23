@@ -1,4 +1,4 @@
-import { BASE_URL } from '@/config'
+import { BASE_URL, SHARE_H5_BASE } from '@/config'
 import { normalizeStrength } from '@/utils/filters'
 
 /**
@@ -322,6 +322,62 @@ export const api = {
     authed(
       `/api/album/${id}/timeline?size=${size}` + (cursor ? `&cursor=${encodeURIComponent(cursor)}` : '')
     )
+}
+
+/* ---------------- 分享卡片 + 只读链接（§一 契约） ---------------- */
+
+/**
+ * 创建（或复用）一张照片的分享 → `{ key, expiresAt, caption? }`。
+ * 同一张照片已有有效分享时后端复用同一条（key 不变、expire_at 不变）并更新 caption。
+ * caption：trim 后空串 → 传 null（卡片/只读页不显示文案行）；后端按码点 ≤20 校验。
+ */
+export function shareCreate(photoId, caption) {
+  const c = typeof caption === 'string' ? caption.trim() : ''
+  return authed('/api/share', { method: 'POST', data: { photoId, caption: c || null } })
+}
+
+/** 我的分享列表 → `{ items: [{ key, photoId, day, city?, caption?, thumbUrl, createdAt, expiresAt, active, viewCount }] }`。 */
+export function shareMine() {
+  return authed('/api/share/mine')
+}
+
+/** 撤销分享（仅创建者）→ revoked=1；重复撤销幂等成功。 */
+export function shareRevoke(key) {
+  return authed(`/api/share/${encodeURIComponent(key)}`, { method: 'DELETE' })
+}
+
+/**
+ * 公开只读 meta（**不带令牌**：`/api/pub/share/**` 是公开白名单，只读页也不建匿名用户）。
+ * 每调用一次后端 view_count +1 —— 页面只在真正打开时调一次（重试按钮除外）。
+ * 失效（不存在 / 已撤销 / 已过期）→ reject，msg「这个分享已失效」。
+ */
+export function sharePublicGet(key) {
+  return new Promise((resolve, reject) => {
+    uni.request({
+      url: BASE_URL + '/api/pub/share/' + encodeURIComponent(key),
+      method: 'GET',
+      // 故意不写 Authorization：公开页不该带任何身份
+      header: { 'Content-Type': 'application/json' },
+      success(res) {
+        const body = res.data || {}
+        if (body.code === 0) resolve(body.data)
+        else reject(new Error(body.msg || '错误码 ' + body.code))
+      },
+      fail(err) {
+        reject(new Error('网络异常：' + (err.errMsg || '无法连接后端')))
+      }
+    })
+  })
+}
+
+/** 公开只读图的地址（**不带 token**）：失效时后端返回 404，<image> 会走自己的失败兜底。 */
+export function sharePublicThumbUrl(key) {
+  return `${BASE_URL}/api/pub/share/${encodeURIComponent(key)}/thumb`
+}
+
+/** 只读链接：`${SHARE_H5_BASE}/#/pages/share/view?k=<key>`（key 是 16 位 base62，无需转义）。 */
+export function shareLinkOf(key) {
+  return `${SHARE_H5_BASE}/#/pages/share/view?k=${key}`
 }
 
 /**

@@ -76,6 +76,13 @@
         </view>
         <view class="chev"></view>
       </view>
+      <view class="row" @tap="goShareList">
+        <view class="row-main">
+          <text class="row-t">我的分享</text>
+          <text class="row-s">给出去的是只读链接，7 天后自动失效</text>
+        </view>
+        <view class="chev"></view>
+      </view>
     </view>
 
     <view class="block">
@@ -187,6 +194,11 @@ function goPlaces() {
 function goFamily() {
   // 家庭共享同样是二级页（无 tab-bar）
   uni.navigateTo({ url: '/pages/family/index' })
+}
+
+function goShareList() {
+  // 我的分享同样是二级页（无 tab-bar）
+  uni.navigateTo({ url: '/pages/share/list' })
 }
 
 /** 账号区入口：未注册进登录页（登录 / 注册同页），已注册进「账号与资料」；
