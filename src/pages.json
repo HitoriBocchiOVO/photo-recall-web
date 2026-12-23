@@ -49,6 +49,20 @@
         "navigationStyle": "custom",
         "backgroundColor": "#0c0e10"
       }
+    },
+    {
+      "path": "pages/login/index",
+      "style": {
+        "navigationStyle": "custom",
+        "backgroundColor": "#0c0e10"
+      }
+    },
+    {
+      "path": "pages/account/index",
+      "style": {
+        "navigationStyle": "custom",
+        "backgroundColor": "#0c0e10"
+      }
     }
   ],
   "globalStyle": {

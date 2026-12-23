@@ -18,6 +18,11 @@ function setToken(t) {
   uni.setStorageSync(TOKEN_KEY, t)
 }
 
+/** 清本地令牌（退出登录用）；随后必须调 ensureDevice() 才能拿回匿名会话。 */
+export function clearToken() {
+  uni.removeStorageSync(TOKEN_KEY)
+}
+
 function deviceId() {
   let id = uni.getStorageSync(DEVICE_KEY)
   if (!id) {
@@ -171,6 +176,78 @@ export function thumbUrl(photoId) {
   return `${BASE_URL}/api/photo/${photoId}/thumb?t=${encodeURIComponent(getToken())}`
 }
 
+/* ---------------- 账号（见 SPEC · 用户账号体系 §1 契约） ---------------- */
+
+/** 注册：把当前匿名用户就地升级成账号（需要当前令牌 → 先 ensureDevice 兜底）。成功即换新令牌。 */
+export async function registerAccount({ username, password, nickname } = {}) {
+  await ensureDevice()
+  const data = { username, password }
+  if (nickname) data.nickname = nickname
+  const res = await request('/api/auth/register', { method: 'POST', data })
+  if (res && res.token) setToken(res.token)
+  return res
+}
+
+/** 登录：账号（用户名或手机号）+ 密码；白名单接口，不需要也不带旧令牌。成功即换新令牌。 */
+export async function loginAccount(account, password) {
+  const res = await request('/api/auth/login', { method: 'POST', data: { account, password } })
+  if (res && res.token) setToken(res.token)
+  return res
+}
+
+/** 登出：吊销当前令牌 → 清本地令牌 → 建一个新匿名会话（新 userId，账号数据仍在服务端）。 */
+export async function logoutAccount() {
+  // 本地本来就没有令牌（例如令牌早已被清掉）：没什么可吊销的，直接拿一个匿名会话即可。
+  // 否则 authed() 会先 ensureDevice() 注册匿名 A → 吊销 A → 再 ensureDevice() 注册匿名 B，多出一条孤儿匿名行。
+  if (!getToken()) {
+    await ensureDevice()
+    return
+  }
+  await authed('/api/auth/logout', { method: 'POST' }).catch(() => {})
+  clearToken()
+  await ensureDevice()
+}
+
+/** 修改密码：成功后后端返回新令牌（旧令牌全部失效），这里替换本地令牌。 */
+export async function changePassword(oldPassword, newPassword) {
+  const res = await authed('/api/auth/password', { method: 'POST', data: { oldPassword, newPassword } })
+  if (res && res.token) setToken(res.token)
+  return res
+}
+
+/** 上传头像（multipart，字段名 file）→ { avatarUrl }。 */
+export async function uploadAvatar(filePath) {
+  await ensureDevice()
+  return new Promise((resolve, reject) => {
+    uni.uploadFile({
+      url: BASE_URL + '/api/user/avatar',
+      filePath,
+      name: 'file',
+      header: { Authorization: 'Bearer ' + getToken() },
+      success(res) {
+        let body = {}
+        try {
+          body = JSON.parse(res.data)
+        } catch (e) {
+          reject(new Error('上传返回不是 JSON'))
+          return
+        }
+        if (body.code === 0) resolve(body.data)
+        else reject(new Error(body.msg || '上传失败'))
+      },
+      fail(err) {
+        reject(new Error('上传失败：' + (err.errMsg || '')))
+      }
+    })
+  })
+}
+
+/** 头像地址：<image src> 带不了请求头，令牌走 ?t=（avatarUrl 形如 /api/user/avatar?v=xxxxxxxx）。 */
+export function avatarSrc(avatarUrl) {
+  if (!avatarUrl) return ''
+  return BASE_URL + avatarUrl + '&t=' + encodeURIComponent(getToken())
+}
+
 /* ---------------- 具体接口 ---------------- */
 
 export const api = {
@@ -207,7 +284,12 @@ export const api = {
         filterVersion: filterId ? filterVersion : null,
         filterStrength: filterId ? formStrength(filterId, filterStrength) : null
       }
-    })
+    }),
+
+  /* ---- 账号 / 资料（UserView：{ id, registered, username?, nickname?, phone?, phoneVerified?, avatarUrl? }） ---- */
+  me: () => authed('/api/user/me'),
+  updateProfile: (nickname) => authed('/api/user/profile', { method: 'PUT', data: { nickname } }),
+  bindPhone: (phone) => authed('/api/user/bind-phone', { method: 'POST', data: { phone } })
 }
 
 /**

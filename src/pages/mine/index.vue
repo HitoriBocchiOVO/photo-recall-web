@@ -10,6 +10,23 @@
       <text class="sub">这个 App 只有一件事：让你回头看</text>
     </view>
 
+    <!-- 账号区：未注册 → 「注册 / 登录」；已注册 → 昵称（无则用户名）+「账号与资料」
+         注意：me 没回来之前（meReady=false）账号区不可点、且中性展示 —— 否则已注册用户会短暂看到
+         「还没有账号」并被带进登录页（那个页再点注册会拿到「已登录账号，请先退出后再注册」）。 -->
+    <view class="acct">
+      <view class="acct-row" @tap="goAcct">
+        <view class="acct-ava" v-if="meReady && registered && avaUrl">
+          <image class="acct-img" :src="avaUrl" mode="aspectFill" />
+        </view>
+        <view class="acct-main">
+          <text class="acct-t">{{ acctTitle }}</text>
+          <text class="acct-s">{{ acctSub }}</text>
+        </view>
+        <text class="acct-act" v-if="meReady && !registered">注册 / 登录</text>
+        <view class="chev" v-else-if="meReady"></view>
+      </view>
+    </view>
+
     <!-- 曝光日志：三个大数字就是这页的主体 -->
     <view class="stats">
       <view class="stat-total">
@@ -82,7 +99,7 @@
 import { computed, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import TabBar from '@/components/tab-bar.vue'
-import { api, ensureDevice } from '@/api'
+import { api, ensureDevice, avatarSrc } from '@/api'
 
 /**
  * 我的：只放"我的数据"和"还没做的"。
@@ -95,9 +112,26 @@ const total = ref(0)
 const oldestYear = ref('')
 const yearNow = new Date().getFullYear()
 
+/* 账号区：只读一次 /api/user/me（失败静默，按未注册展示） */
+const me = ref({ id: 0, registered: false })
+/** me 是否已出结果（成功或失败都算）：未就绪前账号区不可点、显示中性文案，避免把已注册用户带进登录页 */
+const meReady = ref(false)
+const registered = computed(() => !!me.value.registered)
+/** 已注册时显示昵称，没设昵称就用用户名 */
+const acctName = computed(() => me.value.nickname || me.value.username || '')
+const avaUrl = computed(() => avatarSrc(me.value.avatarUrl))
+/** 中性占位（me 未就绪时）：照这页其它空值的写法用「—」，不闪「还没有账号」 */
+const acctTitle = computed(() => {
+  if (!meReady.value) return '—'
+  return registered.value ? acctName.value : '还没有账号'
+})
+const acctSub = computed(() => {
+  if (!meReady.value) return ''
+  return registered.value ? '账号与资料' : '注册后换手机也能看到这些照片'
+})
+
 /** 还没做的：每一项都带状态标注，不动用红绿，也不打成待办清单 */
 const todos = [
-  { t: '换手机不丢数据（迁移码）', s: '未实现' },
   { t: '一家人共享同一个回忆流', s: '未实现' },
   { t: '按人物归类（不做人脸识别）', s: '未实现' }
 ]
@@ -111,6 +145,17 @@ const estimate = computed(() => {
 async function load() {
   try {
     await ensureDevice()
+    // 账号区顺带拉一次 me：失败静默（不写 errorMsg、不挡 stats）。
+    // 不 await，但 meReady 在 resolve/reject 都会置真，所以 stats 照常先出、
+    // 账号区在 me 出结果之前不可点（见 goAcct），不会出现「已注册用户被带进登录页」的窗口。
+    api.me()
+      .then((u) => {
+        me.value = u || { id: 0, registered: false }
+      })
+      .catch(() => {})
+      .finally(() => {
+        meReady.value = true
+      })
     const r = await api.years()
     total.value = r.total || 0
     const ys = r.years || []
@@ -131,6 +176,13 @@ function goTimeline() {
 function goPlaces() {
   // 按地点回顾是二级页（无 tab-bar），用 navigateTo 而不是 redirectTo
   uni.navigateTo({ url: '/pages/place/index' })
+}
+
+/** 账号区入口：未注册进登录页（登录 / 注册同页），已注册进「账号与资料」；
+ *  me 还没出结果前不响应点击（否则已注册用户会被带进登录页）。 */
+function goAcct() {
+  if (!meReady.value) return
+  uni.navigateTo({ url: registered.value ? '/pages/account/index' : '/pages/login/index' })
 }
 </script>
 
@@ -174,6 +226,60 @@ function goPlaces() {
   margin-top: 7px;
   font-size: 13px;
   color: $text-mid;
+}
+
+/* ---------------- 账号区（head 之后、stats 之前） ---------------- */
+.acct {
+  margin-top: 18px;
+  border-top: 1px solid $z4;
+}
+.acct-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 58px;
+  padding: 10px 2px;
+  border-bottom: 1px solid $z4;
+  @include press(0.995);
+}
+.acct-ava {
+  flex: 0 0 auto;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  overflow: hidden;
+  background-color: $z3;
+  box-shadow: inset 0 0 0 1px $z4;
+}
+.acct-img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  border-radius: 50%;
+}
+.acct-main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.acct-t {
+  display: block;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: $z9;
+}
+.acct-s {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  color: $text-mid;
+}
+/* 未注册时这里是唯一主动作：洋红只出现在它身上 */
+.acct-act {
+  flex: 0 0 auto;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: $mag-hi;
 }
 
 /* ---------------- 曝光日志：三个大数字 ---------------- */
