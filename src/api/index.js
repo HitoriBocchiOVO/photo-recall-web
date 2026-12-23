@@ -289,7 +289,39 @@ export const api = {
   /* ---- 账号 / 资料（UserView：{ id, registered, username?, nickname?, phone?, phoneVerified?, avatarUrl? }） ---- */
   me: () => authed('/api/user/me'),
   updateProfile: (nickname) => authed('/api/user/profile', { method: 'PUT', data: { nickname } }),
-  bindPhone: (phone) => authed('/api/user/bind-phone', { method: 'POST', data: { phone } })
+  bindPhone: (phone) => authed('/api/user/bind-phone', { method: 'POST', data: { phone } }),
+
+  /* ---- 家庭共享（家庭组 / 共享相册；契约见 SPEC · 家庭共享相册 §1） ---- */
+
+  /** 我的家庭：未加入 → { inFamily:false }；已加入 → FamilyInfo（familyId/name/role/inviteCode/memberCount/members）。 */
+  familyMe: () => authed('/api/family/me'),
+  /** 创建家庭（自己变 OWNER，自动生成 8 位邀请码）→ FamilyInfo。 */
+  familyCreate: () => authed('/api/family/create', { method: 'POST' }),
+  /** 邀请码加入（后端去空白转大写再匹配）→ FamilyInfo。 */
+  familyJoin: (code) => authed('/api/family/join', { method: 'POST', data: { code } }),
+  /** VIEWER = 退出家庭；OWNER 调它 = 解散家庭 → { inFamily:false }。 */
+  familyLeave: () => authed('/api/family/leave', { method: 'POST' }),
+  /** 重新生成邀请码（仅 OWNER，旧码立即失效）→ { inviteCode }。 */
+  familyRotateInvite: () => authed('/api/family/invite/rotate', { method: 'POST' }),
+  /** 移除成员（仅 OWNER，不能移除自己）→ data 可空。 */
+  familyRemoveMember: (userId) => authed('/api/family/member/remove', { method: 'POST', data: { userId } }),
+
+  /** 本家庭的共享相册列表（id DESC）→ { albums: [AlbumSummary] }。 */
+  albumList: () => authed('/api/album/list'),
+  /** 新建共享相册（name trim 后 1–20 字，同家庭不可重名）→ AlbumSummary。 */
+  albumCreate: (name) => authed('/api/album', { method: 'POST', data: { name } }),
+  /** 删除共享相册（仅相册创建者或家庭 OWNER；只删相册，不删照片）→ data 可空。 */
+  albumDelete: (id) => authed(`/api/album/${id}`, { method: 'DELETE' }),
+  /** 往相册里加自己的照片（≤200，已在的跳过）→ { added, skipped }。 */
+  albumAddPhotos: (id, photoIds) =>
+    authed(`/api/album/${id}/photos`, { method: 'POST', data: { photoIds } }),
+  /** 从相册移除一张（只删关联不删原图）→ data 可空。 */
+  albumRemovePhoto: (id, photoId) => authed(`/api/album/${id}/photos/${photoId}`, { method: 'DELETE' }),
+  /** 相册时间线（游标分页，结构与 /api/timeline 同构，items 多带 ownerId/ownerName）。 */
+  albumTimeline: (id, cursor, size = 30) =>
+    authed(
+      `/api/album/${id}/timeline?size=${size}` + (cursor ? `&cursor=${encodeURIComponent(cursor)}` : '')
+    )
 }
 
 /**

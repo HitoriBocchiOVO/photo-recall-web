@@ -63,6 +63,27 @@
         "navigationStyle": "custom",
         "backgroundColor": "#0c0e10"
       }
+    },
+    {
+      "path": "pages/family/index",
+      "style": {
+        "navigationStyle": "custom",
+        "backgroundColor": "#0c0e10"
+      }
+    },
+    {
+      "path": "pages/family/timeline",
+      "style": {
+        "navigationStyle": "custom",
+        "backgroundColor": "#0c0e10"
+      }
+    },
+    {
+      "path": "pages/family/pick",
+      "style": {
+        "navigationStyle": "custom",
+        "backgroundColor": "#0c0e10"
+      }
     }
   ],
   "globalStyle": {

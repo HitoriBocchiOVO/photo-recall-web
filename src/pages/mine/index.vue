@@ -69,6 +69,13 @@
         </view>
         <view class="chev"></view>
       </view>
+      <view class="row" @tap="goFamily">
+        <view class="row-main">
+          <text class="row-t">家庭共享</text>
+          <text class="row-s">和家人把挑出来的照片放到一起看</text>
+        </view>
+        <view class="chev"></view>
+      </view>
     </view>
 
     <view class="block">
@@ -132,7 +139,6 @@ const acctSub = computed(() => {
 
 /** 还没做的：每一项都带状态标注，不动用红绿，也不打成待办清单 */
 const todos = [
-  { t: '一家人共享同一个回忆流', s: '未实现' },
   { t: '按人物归类（不做人脸识别）', s: '未实现' }
 ]
 
@@ -176,6 +182,11 @@ function goTimeline() {
 function goPlaces() {
   // 按地点回顾是二级页（无 tab-bar），用 navigateTo 而不是 redirectTo
   uni.navigateTo({ url: '/pages/place/index' })
+}
+
+function goFamily() {
+  // 家庭共享同样是二级页（无 tab-bar）
+  uni.navigateTo({ url: '/pages/family/index' })
 }
 
 /** 账号区入口：未注册进登录页（登录 / 注册同页），已注册进「账号与资料」；
