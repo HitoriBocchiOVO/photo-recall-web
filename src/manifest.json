@@ -2,8 +2,8 @@
     "name" : "照片时间胶囊",
     "appid" : "__UNI__619FCA5",
     "description" : "照片时间胶囊：打开就能看到过去的今天",
-    "versionName" : "0.3.0",
-    "versionCode" : "102",
+    "versionName" : "0.4.0",
+    "versionCode" : "103",
     "transformPx" : false,
     "app-plus" : {
         "usingComponents" : true,
