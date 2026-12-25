@@ -260,6 +260,16 @@ export const api = {
   /** 某地点的照片：游标分页，返回结构与 /api/timeline 同构（{ items, nextCursor, hasMore }）。 */
   placePhotos: (key, cursor, size = 30) =>
     authed(`/api/place/photos?size=${size}&key=${encodeURIComponent(key)}` + (cursor ? `&cursor=${encodeURIComponent(cursor)}` : '')),
+  /**
+   * 年度印样 · 有照片的年份（倒序，只含 count>0 的年份）→ `{ years: [{ year, count }] }`。
+   * 用户零照片 → `{ years: [] }`（页面对它走空态，不去调 /api/yearbook）。
+   */
+  yearbookYears: () => yearbookYears(),
+  /**
+   * 年度印样 · 某一年的数据 → YearbookResp（months 恒 12 项 / cities 可为 [] / topFilter 可能省略）。
+   * year 传 null/undefined 时后端自己取「最近有数据的年份」。
+   */
+  yearbook: (year) => yearbook(year),
   memoryToday: () => authed('/api/memory/today'),
   /** 首页 onShow 调一次（fire-and-forget）：刷新 pr_user.last_open，给「那年今日」预计算筛活跃用户用。 */
   heartbeat: () => authed('/api/device/heartbeat', { method: 'POST' }),
@@ -378,6 +388,25 @@ export function sharePublicThumbUrl(key) {
 /** 只读链接：`${SHARE_H5_BASE}/#/pages/share/view?k=<key>`（key 是 16 位 base62，无需转义）。 */
 export function shareLinkOf(key) {
   return `${SHARE_H5_BASE}/#/pages/share/view?k=${key}`
+}
+
+/* ---------------- 年度印样（§一 契约） ---------------- */
+
+/**
+ * 有照片的年份列表（倒序、只含 count>0 的年份）→ `{ years: [{ year, count }] }`。
+ * 零照片用户 → `{ years: [] }`（页面据此直接走空态，不再调 yearbook()）。
+ */
+export async function yearbookYears() {
+  return authed('/api/yearbook/years')
+}
+
+/**
+ * 某一年的年度印样 → YearbookResp
+ * `{ year, photoCount, dayCount, cityCount, firstDay?, lastDay?, months[12], cities[], topFilter? }`。
+ * year 缺省时不带 query（后端自己取最近有数据的年份）。
+ */
+export async function yearbook(year) {
+  return authed('/api/yearbook' + (year == null ? '' : '?year=' + encodeURIComponent(year)))
 }
 
 /**

@@ -69,6 +69,13 @@
         </view>
         <view class="chev"></view>
       </view>
+      <view class="row" @tap="goYearbook">
+        <view class="row-main">
+          <text class="row-t">年度印样</text>
+          <text class="row-s">把一年印成一张样片</text>
+        </view>
+        <view class="chev"></view>
+      </view>
       <view class="row" @tap="goFamily">
         <view class="row-main">
           <text class="row-t">家庭共享</text>
@@ -189,6 +196,11 @@ function goTimeline() {
 function goPlaces() {
   // 按地点回顾是二级页（无 tab-bar），用 navigateTo 而不是 redirectTo
   uni.navigateTo({ url: '/pages/place/index' })
+}
+
+function goYearbook() {
+  // 年度印样同样是二级页（无 tab-bar）
+  uni.navigateTo({ url: '/pages/yearbook/index' })
 }
 
 function goFamily() {

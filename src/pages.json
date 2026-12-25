@@ -51,6 +51,14 @@
       }
     },
     {
+      "path": "pages/yearbook/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "年度印样",
+        "backgroundColor": "#0c0e10"
+      }
+    },
+    {
       "path": "pages/login/index",
       "style": {
         "navigationStyle": "custom",
